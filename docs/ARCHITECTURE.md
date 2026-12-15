@@ -27,7 +27,7 @@ packing, or PDF export.
 - `ui/screens/` holds one screen per job: camera, library, page preview,
   annotate, rules, remote backup, settings, export.
 - `ui/navigation/`, `ui/state/`, `ui/theme/`, `ui/icons/`, `ui/components/`
-  hold routing, state, the monochrome theme, filled Tabler icons, and shared
+  hold routing, state, the monochrome theme, Iconoir outline icons, and shared
   pieces.
 - `camera/` owns capture, auto-shutter, and the portrait pipeline.
 - `data/` owns storage: `BatchStore`, `PageStore`, `LibraryStore`,

@@ -132,7 +132,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for setup and rules and
 
 - [FairScan](https://github.com/pynicolas/FairScan) for the segmentation, edge detection and filtration pipeline (GPL-3.0, see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md))
 - [sbrunner/deskew](https://github.com/sbrunner/deskew) for the Hough text-line deskew approach behind `SkewCorrection` (MIT)
-- [Tabler Icons](https://tabler.io/icons) for the filled icon set used across the UI
+- [Iconoir](https://github.com/iconoir-icons/iconoir) for the outline icon set used across the UI
 - [OpenCV](https://opencv.org/) for on-device vision primitives
 
 ## License

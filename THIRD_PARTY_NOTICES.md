@@ -37,8 +37,9 @@ and is downloaded at build time by the app module, as in FairScan upstream.
 Check that repository for the model weights license before redistributing
 app binaries.
 
-## Tabler Icons (MIT)
+## Iconoir Icons (MIT)
 
-The app UI uses Tabler Icons (filled style) from
-<https://github.com/tabler/tabler-icons>, MIT-licensed. See
-`app/README.md` for the asset pipeline.
+The app UI uses Iconoir icons (regular outline style, stroke 1.5) from
+<https://github.com/iconoir-icons/iconoir>, MIT-licensed. The 37 icons in
+`ui/icons/Iconoir.kt` are converted 1:1 from the upstream SVGs listed in
+each icon's doc comment; no art was redrawn.

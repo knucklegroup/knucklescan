@@ -29,8 +29,8 @@ Never commit credentials, keystores, or files from `Download/knucklescan`.
 
 ## UI rules
 
-The app is monochrome (black and white only) and portrait locked. Use filled
-icons from the Tabler set in `app/src/main/java/com/knucklescan/app/ui/icons`.
+The app is monochrome (black and white only) and portrait locked. Use outline
+icons from the Iconoir set in `app/src/main/java/com/knucklescan/app/ui/icons`.
 Camera UX stays simple. Do not move buttons between orientations.
 
 ## Privacy rules

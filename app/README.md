@@ -12,12 +12,11 @@ only). Wire-up checklist:
 3. Initialize OpenCV (`org.opencv.android.OpenCVLoader`) before calling
    `scanBitmap`; run `SegmentationService` on the CameraX preview frames and
    pass its `Segmentation` + `detectDocumentQuad` result into `scanBitmap`.
-4. Icons: use Tabler Icons **filled** style (MIT,
-   <https://github.com/tabler/tabler-icons>). Download the needed
-   `*-filled.svg` files into `src/main/res/drawable/` (e.g. `scan`,
-   `camera`, `crop`, `file`, `folder`, `tag`, `lock`, `cloud`) and convert
-   with Android Studio's SVG importer; keep the monochrome palette
-   (black on white, inverted in dark mode).
+4. Icons: use Iconoir regular outline style (MIT,
+   <https://github.com/iconoir-icons/iconoir>, stroke 1.5, 24x24).
+   `ui/icons/Iconoir.kt` holds the converted set with the same slot
+   names; keep the monochrome palette (black on white, inverted in
+   dark mode).
 
 Key files:
 
@@ -28,9 +27,9 @@ Key files:
 - `MainActivity.kt` — theme host.
 - `ui/theme/Monochrome.kt` — black/white light and dark schemes, system
   typeface, varying radii (0/4/8dp).
-- `ui/icons/TablerFilled.kt` — filled 24dp icons in Tabler filled slots
-  (Scan, Capture, Crop, Pages, Folder, FileText, Tag, Export, Check, Close,
-  Delete, Next, Plus). Swap in the real `*-filled.svg` art 1:1.
+- `ui/icons/Iconoir.kt` — 24dp outline icons in the same slots
+  (Scan, Capture, Crop, Pages, Folder, FileText, Tag, Check, Close,
+  Delete, Next, Plus), converted 1:1 from the upstream SVGs.
 - `ui/state/ScanState.kt` — portable batch/library/export state.
 - `ui/components/ScanComponents.kt` — rows, buttons, segmented control.
 - `ui/screens/` — Scanner, Crop (draggable quad), Pages, Library, Export.
