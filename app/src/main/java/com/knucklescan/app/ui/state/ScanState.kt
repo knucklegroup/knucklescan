@@ -66,4 +66,6 @@ data class ExportOptions(
     val fileName: String = "scan",
     /** Adds the OCR text layer (Phase 1: basic on-device OCR). */
     val ocrEnabled: Boolean = true,
+    /** JPEG quality 50..100; also tiers PDF page resolution. */
+    val quality: Int = 85,
 )

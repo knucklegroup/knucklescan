@@ -124,7 +124,14 @@ fun ScanNav(modifier: Modifier = Modifier) {
     var exporting by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var exportError by remember { mutableStateOf<String?>(null) }
-    var exportOptions by remember { mutableStateOf(ExportOptions(ocrEnabled = settingsStore.ocrEnabled)) }
+    var exportOptions by remember {
+        mutableStateOf(
+            ExportOptions(
+                ocrEnabled = settingsStore.ocrEnabled,
+                quality = settingsStore.jpegQuality,
+            ),
+        )
+    }
     var showSettings by remember { mutableStateOf(false) }
     var docs by remember { mutableStateOf(emptyList<DocMeta>()) }
     var folders by remember { mutableStateOf(emptyList<com.knucklescan.app.data.FolderMeta>()) }

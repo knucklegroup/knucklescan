@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.knucklescan.app.ui.components.RowIconButton
+import com.knucklescan.app.ui.components.SegmentedControl
 import com.knucklescan.app.ui.icons.Check
 import com.knucklescan.app.ui.icons.Close
 import com.knucklescan.app.ui.icons.FileText
@@ -35,6 +36,8 @@ import com.knucklescan.app.ui.state.ExportOptions
 
 // Export sheet: format cards, filename, and options. The result lands in
 // Download/knucklescan and appears in the library.
+
+private val QualityPresets = listOf(70, 85, 95)
 
 @Composable
 fun ExportScreen(
@@ -103,6 +106,24 @@ fun ExportScreen(
                 singleLine = true,
                 shape = MaterialTheme.shapes.medium,
                 modifier = Modifier.fillMaxWidth(),
+            )
+            Text("Quality", style = MaterialTheme.typography.labelMedium)
+            Text(
+                "Lower quality means smaller files. Also sets PDF page resolution.",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            SegmentedControl(
+                options = QualityPresets,
+                selected = options.quality,
+                label = {
+                    when (it) {
+                        70 -> "Smaller"
+                        95 -> "Best"
+                        else -> "Balanced"
+                    }
+                },
+                onSelect = { onChange(options.copy(quality = it)) },
             )
             Text("Options", style = MaterialTheme.typography.labelMedium)
             Row(
