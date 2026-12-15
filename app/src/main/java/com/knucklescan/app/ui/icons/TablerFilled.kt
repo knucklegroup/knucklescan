@@ -260,6 +260,16 @@ val Merge: ImageVector by lazy {
     }
 }
 
+/** Bar into an arrow head: translate/convert. */
+val Translate: ImageVector by lazy {
+    filledIcon("Translate") {
+        rect(3f, 10f, 12f, 14f)
+        path(fill = SolidColor(Color.Black)) {
+            moveTo(12f, 6f); lineTo(21f, 12f); lineTo(12f, 18f); close()
+        }
+    }
+}
+
 /** Two pages side by side: compare. */
 val Compare: ImageVector by lazy {
     filledIcon("Compare") {

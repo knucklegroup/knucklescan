@@ -44,6 +44,8 @@ import com.knucklescan.scanner.intel.isReceiptLike
 import com.knucklescan.app.data.toQuad
 import com.knucklescan.app.export.ExportRunner
 import com.knucklescan.app.ocr.TessOcr
+import com.knucklescan.app.ocr.TranslationService
+import com.knucklescan.app.ui.screens.TranslationScreen
 import com.knucklescan.app.scan.ScanFlow
 import com.knucklescan.app.scan.QuadStabilizer
 import com.knucklescan.app.scan.SegmentationService
@@ -112,6 +114,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
 
     val pageStore = remember { PageStore(context) }
     val langStore = remember { OcrLanguageStore(context) }
+    val translator = remember { TranslationService() }
     val rulesStore = remember { RulesStore(context) }
     val signatureStore = remember { SignatureStore(context) }
     var previewNotice by remember { mutableStateOf<String?>(null) }
@@ -160,6 +163,11 @@ fun ScanNav(modifier: Modifier = Modifier) {
     var showRules by remember { mutableStateOf(false) }
     var diffIds by remember { mutableStateOf<Pair<Long, Long>?>(null) }
     var nameSuggestion by remember { mutableStateOf<String?>(null) }
+    var translationDoc by remember { mutableStateOf<DocMeta?>(null) }
+    var translationSubtitle by remember { mutableStateOf("") }
+    var translationText by remember { mutableStateOf<String?>(null) }
+    var translationError by remember { mutableStateOf<String?>(null) }
+    var translationBusy by remember { mutableStateOf(false) }
     var ocrLangs by remember { mutableStateOf(settingsStore.ocrLangs) }
     var downloadingLang by remember { mutableStateOf<String?>(null) }
     var langError by remember { mutableStateOf<String?>(null) }
@@ -176,6 +184,29 @@ fun ScanNav(modifier: Modifier = Modifier) {
                 docs = freshDocs
                 folders = freshFolders
                 rules = freshRules
+            }
+        }
+    }
+
+    /** Translates a document's stored OCR text into the target language. */
+    fun translateDoc(id: Long, source: String, target: String) {
+        val doc = docs.firstOrNull { it.id == id } ?: return
+        if (doc.ocrText.isBlank()) return
+        val label = { code: String ->
+            TranslationService.LANGUAGES.firstOrNull { it.first == code }?.second ?: code
+        }
+        translationDoc = doc
+        translationSubtitle = "${label(source)} → ${label(target)} · model downloads once"
+        translationText = null
+        translationError = null
+        translationBusy = true
+        scope.launch {
+            try {
+                translationText = translator.translate(doc.ocrText, source, target)
+            } catch (e: Exception) {
+                translationError = "Translate failed: ${e.message}"
+            } finally {
+                translationBusy = false
             }
         }
     }
@@ -618,7 +649,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
     // Full-screen steps own the display: no tab bar over crop, preview,
     // export, or settings.
     val fullscreen = croppingId != null || previewId != null || exporting || showSettings || showRules ||
-        diffIds != null
+        diffIds != null || translationDoc != null
     Scaffold(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.background,
@@ -654,6 +685,19 @@ fun ScanNav(modifier: Modifier = Modifier) {
         val cropping = batch.pages.firstOrNull { it.id == croppingId }
         val previewing = batch.pages.firstOrNull { it.id == previewId }
         when {
+            translationDoc != null -> TranslationScreen(
+                title = translationDoc?.name ?: "Translation",
+                subtitle = translationSubtitle,
+                translated = translationText,
+                error = translationError,
+                busy = translationBusy,
+                onBack = {
+                    translationDoc = null
+                    translationText = null
+                    translationError = null
+                },
+                modifier = screenModifier,
+            )
             diffIds != null -> {
                 val pair = diffIds
                 val a = docs.firstOrNull { it.id == pair?.first }
@@ -936,6 +980,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
                     onMergeFolder = { mergeFolder(it) },
                     onSplit = { id, spec -> splitDoc(id, spec) },
                     onCompare = { a, b -> diffIds = a to b },
+                    onTranslate = { id, source, target -> translateDoc(id, source, target) },
                     notice = libraryNotice,
                     onNewScan = { tab = Tab.Scan },
                     onRules = { showRules = true },

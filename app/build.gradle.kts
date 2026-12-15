@@ -127,6 +127,7 @@ dependencies {
     implementation(libs.tesseract)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.pdfbox)
+    implementation(libs.mlkit.translate)
 
     testImplementation(libs.junit)
     testImplementation(libs.assertj)

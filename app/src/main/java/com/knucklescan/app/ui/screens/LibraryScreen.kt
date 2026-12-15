@@ -55,7 +55,9 @@ import com.knucklescan.app.ui.icons.Split
 import com.knucklescan.app.ui.icons.Plus
 import com.knucklescan.app.ui.icons.Search
 import com.knucklescan.app.ui.icons.Star
+import com.knucklescan.app.ocr.TranslationService
 import com.knucklescan.app.ui.icons.Tag
+import com.knucklescan.app.ui.icons.Translate
 import com.knucklescan.app.ui.state.DocFilter
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -103,6 +105,7 @@ fun LibraryScreen(
     onMergeFolder: (Long) -> Unit,
     onSplit: (Long, String) -> Unit,
     onCompare: (Long, Long) -> Unit,
+    onTranslate: (Long, String, String) -> Unit,
     notice: String?,
     onNewScan: () -> Unit,
     onRules: () -> Unit,
@@ -115,6 +118,7 @@ fun LibraryScreen(
     var tagDocId by remember { mutableStateOf<Long?>(null) }
     var splitDocId by remember { mutableStateOf<Long?>(null) }
     var compareSource by remember { mutableStateOf<Long?>(null) }
+    var translateDocId by remember { mutableStateOf<Long?>(null) }
 
     val folderName = folders.firstOrNull { it.id == currentFolderId }?.name
     val visibleDocs = docs.filter { doc ->
@@ -234,6 +238,7 @@ fun LibraryScreen(
                         onEditTags = { tagDocId = doc.id },
                         onSplit = if (doc.isPdf) ({ splitDocId = doc.id }) else null,
                         onCompare = if (doc.ocrText.isNotBlank()) ({ compareSource = doc.id }) else null,
+                        onTranslate = if (doc.ocrText.isNotBlank()) ({ translateDocId = doc.id }) else null,
                     )
                 }
             }
@@ -252,6 +257,7 @@ fun LibraryScreen(
                             }
                             if (doc.ocrText.isNotBlank()) {
                                 RowIconButton(Compare, "Compare with another", { compareSource = doc.id })
+                                RowIconButton(Translate, "Translate text", { translateDocId = doc.id })
                             }
                             RowIconButton(Next, "Open document", { onOpen(doc) })
                         },
@@ -296,6 +302,36 @@ fun LibraryScreen(
                 placeholder = { Text("receipt, 2026, work") },
                 singleLine = true,
             )
+        }
+    }
+
+    val translating = docs.firstOrNull { it.id == translateDocId }
+    if (translating != null) {
+        var source by remember(translating) { mutableStateOf(TranslationService.LANGUAGES[0].first) }
+        var target by remember(translating) { mutableStateOf(TranslationService.LANGUAGES[1].first) }
+        KnuckleDialog(
+            onDismiss = { translateDocId = null },
+            title = "Translate ${translating.name}",
+            confirmText = "Translate",
+            onConfirm = {
+                if (source != target) onTranslate(translating.id, source, target)
+                translateDocId = null
+            },
+        ) {
+            LazyColumn {
+                item {
+                    Text("From", style = MaterialTheme.typography.labelMedium)
+                }
+                items(TranslationService.LANGUAGES, key = { it.first }) { (code, label) ->
+                    FolderChoice(label = label, selected = source == code, onClick = { source = code })
+                }
+                item {
+                    Text("To", style = MaterialTheme.typography.labelMedium)
+                }
+                items(TranslationService.LANGUAGES, key = { it.first }) { (code, label) ->
+                    FolderChoice(label = label, selected = target == code, onClick = { target = code })
+                }
+            }
         }
     }
 
@@ -422,6 +458,7 @@ private fun DocCard(
     onEditTags: () -> Unit,
     onSplit: (() -> Unit)?,
     onCompare: (() -> Unit)?,
+    onTranslate: (() -> Unit)?,
 ) {
     Column(
         modifier = Modifier
@@ -448,6 +485,9 @@ private fun DocCard(
             }
             if (onCompare != null) {
                 RowIconButton(Compare, "Compare with another", onCompare)
+            }
+            if (onTranslate != null) {
+                RowIconButton(Translate, "Translate text", onTranslate)
             }
             RowIconButton(Folder, "Move to folder", onMove)
             RowIconButton(Delete, "Delete document", onDelete)
