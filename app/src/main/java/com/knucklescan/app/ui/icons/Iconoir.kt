@@ -96,7 +96,7 @@ val ScanCorners: ImageVector by lazy {
     }.build()
 }
 
-/** Camera body; capture page. Iconoir `camera.svg` (MIT). */
+/** Filled octagon; the shutter button. Kept from the old set by request. */
 val Capture: ImageVector by lazy {
     ImageVector.Builder(
         name = "Capture",
@@ -106,20 +106,9 @@ val Capture: ImageVector by lazy {
         viewportHeight = 24f,
     ).apply {
         addPath(
-            pathData = addPathNodes("M2 19V9C2 7.89543 2.89543 7 4 7H4.5C5.12951 7 5.72229 6.70361 6.1 6.2L8.32 3.24C8.43331 3.08892 8.61115 3 8.8 3H15.2C15.3889 3 15.5667 3.08892 15.68 3.24L17.9 6.2C18.2777 6.70361 18.8705 7 19.5 7H20C21.1046 7 22 7.89543 22 9V19C22 20.1046 21.1046 21 20 21H4C2.89543 21 2 20.1046 2 19Z"),
-            fill = null,
-            stroke = SolidColor(Color.Black),
-            strokeLineWidth = 1.5f,
-            strokeLineCap = StrokeCap.Round,
-            strokeLineJoin = StrokeJoin.Round,
-        )
-        addPath(
-            pathData = addPathNodes("M12 17C14.2091 17 16 15.2091 16 13C16 10.7909 14.2091 9 12 9C9.79086 9 8 10.7909 8 13C8 15.2091 9.79086 17 12 17Z"),
-            fill = null,
-            stroke = SolidColor(Color.Black),
-            strokeLineWidth = 1.5f,
-            strokeLineCap = StrokeCap.Round,
-            strokeLineJoin = StrokeJoin.Round,
+            pathData = addPathNodes("M21 12L18.4 18.4L12 21L5.6 18.4L3 12L5.6 5.6L12 3L18.4 5.6Z"),
+            fill = SolidColor(Color.Black),
+            stroke = null,
         )
     }.build()
 }
@@ -1140,7 +1129,7 @@ val Eraser: ImageVector by lazy {
     }.build()
 }
 
-/** Mirrored triangles; flip camera. Iconoir `flip.svg` (MIT). */
+/** Camera with a circular arrow; flip front and back camera. Iconoir `rotate-camera-left.svg` (MIT). */
 val Flip: ImageVector by lazy {
     ImageVector.Builder(
         name = "Flip",
@@ -1150,7 +1139,7 @@ val Flip: ImageVector by lazy {
         viewportHeight = 24f,
     ).apply {
         addPath(
-            pathData = addPathNodes("M9.5 20H2L9.5 4V20Z"),
+            pathData = addPathNodes("M2.05078 3V7.49704C2.05078 7.77482 2.27596 8 2.55374 8V8C2.75366 8 2.93357 7.88104 3.01963 7.70059C4.62737 4.32948 8.06703 2 12.0508 2C17.2361 2 21.4997 5.94668 22.0014 11"),
             fill = null,
             stroke = SolidColor(Color.Black),
             strokeLineWidth = 1.5f,
@@ -1158,7 +1147,7 @@ val Flip: ImageVector by lazy {
             strokeLineJoin = StrokeJoin.Round,
         )
         addPath(
-            pathData = addPathNodes("M20.125 20H22L21.0625 18"),
+            pathData = addPathNodes("M22.0014 21V16.503C22.0014 16.2252 21.7762 16 21.4984 16V16C21.2985 16 21.1186 16.119 21.0326 16.2994C19.4248 19.6705 15.9852 22 12.0014 22C6.81606 22 2.55251 18.0533 2.05078 13"),
             fill = null,
             stroke = SolidColor(Color.Black),
             strokeLineWidth = 1.5f,
@@ -1166,7 +1155,7 @@ val Flip: ImageVector by lazy {
             strokeLineJoin = StrokeJoin.Round,
         )
         addPath(
-            pathData = addPathNodes("M16.375 20H14.5V18"),
+            pathData = addPathNodes("M6 16.4V9.39365C6 9.06228 6.26863 8.79365 6.6 8.79365H7.77283C7.97677 8.79365 8.16674 8.69006 8.2772 8.51863L9.7228 6.27502C9.83326 6.10359 10.0232 6 10.2272 6H13.7728C13.9768 6 14.1667 6.10359 14.2772 6.27502L15.7228 8.51863C15.8333 8.69006 16.0232 8.79365 16.2272 8.79365H17.4C17.7314 8.79365 18 9.06228 18 9.39365V16.4C18 16.7314 17.7314 17 17.4 17H6.6C6.26863 17 6 16.7314 6 16.4Z"),
             fill = null,
             stroke = SolidColor(Color.Black),
             strokeLineWidth = 1.5f,
@@ -1174,23 +1163,7 @@ val Flip: ImageVector by lazy {
             strokeLineJoin = StrokeJoin.Round,
         )
         addPath(
-            pathData = addPathNodes("M14.5 12V14"),
-            fill = null,
-            stroke = SolidColor(Color.Black),
-            strokeLineWidth = 1.5f,
-            strokeLineCap = StrokeCap.Round,
-            strokeLineJoin = StrokeJoin.Round,
-        )
-        addPath(
-            pathData = addPathNodes("M18.25 12L19.1875 14"),
-            fill = null,
-            stroke = SolidColor(Color.Black),
-            strokeLineWidth = 1.5f,
-            strokeLineCap = StrokeCap.Round,
-            strokeLineJoin = StrokeJoin.Round,
-        )
-        addPath(
-            pathData = addPathNodes("M16.375 8L14.5 4V8"),
+            pathData = addPathNodes("M12 14C13.1046 14 14 13.1046 14 12C14 10.8954 13.1046 10 12 10C10.8954 10 10 10.8954 10 12C10 13.1046 10.8954 14 12 14Z"),
             fill = null,
             stroke = SolidColor(Color.Black),
             strokeLineWidth = 1.5f,
@@ -1199,7 +1172,6 @@ val Flip: ImageVector by lazy {
         )
     }.build()
 }
-
 /** Cloud; remote backup. Iconoir `cloud.svg` (MIT). */
 val Cloud: ImageVector by lazy {
     ImageVector.Builder(
