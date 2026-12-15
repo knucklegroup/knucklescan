@@ -53,6 +53,7 @@ import com.knucklescan.app.ui.state.BatchState
 import com.knucklescan.app.ui.state.ExportOptions
 import com.knucklescan.app.ui.state.add
 import com.knucklescan.app.ui.state.clear
+import com.knucklescan.app.ui.state.colorMode
 import com.knucklescan.app.ui.state.describe
 import com.knucklescan.app.ui.state.remove
 import com.knucklescan.app.ui.state.update
@@ -283,6 +284,52 @@ fun ScanNav(modifier: Modifier = Modifier) {
         }
     }
 
+    /** Rotates one page 90 degrees clockwise via re-extraction. */
+    fun rotatePage(id: Long) {
+        val meta = batch.pages.firstOrNull { it.id == id } ?: return
+        val quad = meta.toQuad() ?: fullFrameQuad()
+        if (capturing) return
+        capturing = true
+        scope.launch {
+            try {
+                val updated = flow.reprocess(
+                    meta.copy(rotation = (meta.rotation + 90) % 360),
+                    quad,
+                )
+                batch = batch.update(id) { updated }
+                previewRefresh++
+            } catch (e: Exception) {
+                notice = "Rotate failed: ${e.message}"
+            } finally {
+                capturing = false
+            }
+        }
+    }
+
+    /** Cycles one page through Color, Gray, and B&W enhancement. */
+    fun cyclePageFilter(id: Long) {
+        val meta = batch.pages.firstOrNull { it.id == id } ?: return
+        val quad = meta.toQuad() ?: fullFrameQuad()
+        val next = when (meta.colorMode()) {
+            ColorMode.COLOR -> ColorMode.GRAYSCALE
+            ColorMode.GRAYSCALE -> ColorMode.BLACK_AND_WHITE
+            else -> ColorMode.COLOR
+        }
+        if (capturing) return
+        capturing = true
+        scope.launch {
+            try {
+                val updated = flow.reprocess(meta.copy(colorMode = next.name), quad)
+                batch = batch.update(id) { updated }
+                previewRefresh++
+            } catch (e: Exception) {
+                notice = "Filter failed: ${e.message}"
+            } finally {
+                capturing = false
+            }
+        }
+    }
+
     fun capture() {
         if (capturing) return
         capturing = true
@@ -418,11 +465,15 @@ fun ScanNav(modifier: Modifier = Modifier) {
                 image = previewBitmap,
                 title = "Page ${batch.pages.indexOf(previewing) + 1}",
                 meta = previewing.describe(),
+                filterLabel = "Filter: ${previewing.describe().substringBefore(" · ")}",
+                busy = capturing,
                 onBack = { previewId = null },
                 onAdjust = {
                     previewId = null
                     croppingId = previewing.id
                 },
+                onRotate = { rotatePage(previewing.id) },
+                onFilter = { cyclePageFilter(previewing.id) },
                 onDelete = {
                     val meta = previewing
                     scope.launch(Dispatchers.IO) { pageStore.delete(meta) }

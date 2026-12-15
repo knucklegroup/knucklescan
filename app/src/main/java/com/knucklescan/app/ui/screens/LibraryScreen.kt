@@ -20,8 +20,8 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Divider
+import com.knucklescan.app.ui.components.KnuckleDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -220,57 +220,47 @@ fun LibraryScreen(
     }
 
     if (showNewFolder) {
-        AlertDialog(
-            onDismissRequest = { showNewFolder = false },
-            title = { Text("New folder") },
-            text = {
-                OutlinedTextField(
-                    value = newFolderName,
-                    onValueChange = { newFolderName = it },
-                    placeholder = { Text("Folder name") },
-                    singleLine = true,
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { onNewFolder(newFolderName); showNewFolder = false }) {
-                    Text("Create")
-                }
-            },
-            dismissButton = { TextButton(onClick = { showNewFolder = false }) { Text("Cancel") } },
-        )
+        KnuckleDialog(
+            onDismiss = { showNewFolder = false },
+            title = "New folder",
+            confirmText = "Create",
+            onConfirm = { onNewFolder(newFolderName); showNewFolder = false },
+        ) {
+            OutlinedTextField(
+                value = newFolderName,
+                onValueChange = { newFolderName = it },
+                placeholder = { Text("Folder name") },
+                singleLine = true,
+            )
+        }
     }
 
     val moving = docs.firstOrNull { it.id == moveDocId }
     if (moving != null) {
         var target by remember(moving) { mutableStateOf(moving.folderId) }
-        AlertDialog(
-            onDismissRequest = { moveDocId = null },
-            title = { Text("Move to folder") },
-            text = {
-                LazyColumn {
-                    item {
-                        FolderChoice(
-                            label = "All documents",
-                            selected = target == null,
-                            onClick = { target = null },
-                        )
-                    }
-                    items(folders, key = { it.id }) { folder ->
-                        FolderChoice(
-                            label = folder.name,
-                            selected = target == folder.id,
-                            onClick = { target = folder.id },
-                        )
-                    }
+        KnuckleDialog(
+            onDismiss = { moveDocId = null },
+            title = "Move to folder",
+            confirmText = "Move",
+            onConfirm = { onMove(moving.id, target); moveDocId = null },
+        ) {
+            LazyColumn {
+                item {
+                    FolderChoice(
+                        label = "All documents",
+                        selected = target == null,
+                        onClick = { target = null },
+                    )
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { onMove(moving.id, target); moveDocId = null }) {
-                    Text("Move")
+                items(folders, key = { it.id }) { folder ->
+                    FolderChoice(
+                        label = folder.name,
+                        selected = target == folder.id,
+                        onClick = { target = folder.id },
+                    )
                 }
-            },
-            dismissButton = { TextButton(onClick = { moveDocId = null }) { Text("Cancel") } },
-        )
+            }
+        }
     }
 }
 

@@ -33,8 +33,12 @@ fun PagePreviewScreen(
     image: Bitmap?,
     title: String,
     meta: String,
+    filterLabel: String,
+    busy: Boolean,
     onBack: () -> Unit,
     onAdjust: () -> Unit,
+    onRotate: () -> Unit,
+    onFilter: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -73,11 +77,19 @@ fun PagePreviewScreen(
             }
         }
         Row(
-            Modifier.fillMaxWidth().padding(16.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OutlineButton("Rotate", onRotate, Modifier.weight(1f))
+            OutlineButton(filterLabel, onFilter, Modifier.weight(1f))
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
         ) {
             OutlineButton("Delete", onDelete)
-            PrimaryButton("Adjust", onAdjust)
+            PrimaryButton(if (busy) "Working…" else "Adjust", onAdjust)
         }
     }
 }
