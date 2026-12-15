@@ -689,7 +689,8 @@ val Pen: ImageVector by lazy {
     }.build()
 }
 
-/** Paint bucket; marker fill. Iconoir `fill-color.svg` (MIT). */
+/** Slanted marker pen; highlight tool. Hand-drawn in Iconoir style
+ *  (stroke 1.5, round caps and joins) because Iconoir ships no highlighter. */
 val Marker: ImageVector by lazy {
     ImageVector.Builder(
         name = "Marker",
@@ -699,7 +700,7 @@ val Marker: ImageVector by lazy {
         viewportHeight = 24f,
     ).apply {
         addPath(
-            pathData = addPathNodes("M2.63596 10.2927L9.70703 3.22168L18.1923 11.707L11.1212 18.778C10.3402 19.5591 9.07387 19.5591 8.29282 18.778L2.63596 13.1212C1.85492 12.3401 1.85492 11.0738 2.63596 10.2927Z"),
+            pathData = addPathNodes("M4 16V20H8L17 11L13 7L4 16Z"),
             fill = null,
             stroke = SolidColor(Color.Black),
             strokeLineWidth = 1.5f,
@@ -707,24 +708,15 @@ val Marker: ImageVector by lazy {
             strokeLineJoin = StrokeJoin.Round,
         )
         addPath(
-            pathData = addPathNodes("M8.29297 1.80762L9.70718 3.22183"),
+            pathData = addPathNodes("M11 9L15 13"),
             fill = null,
             stroke = SolidColor(Color.Black),
             strokeLineWidth = 1.5f,
-            strokeLineCap = StrokeCap.Round,
-            strokeLineJoin = StrokeJoin.Round,
-        )
-        addPath(
-            pathData = addPathNodes("M19.9991 15C19.9991 15 22.9991 17.9934 22.9994 19.8865C22.9997 21.5422 21.6552 22.8865 19.9997 22.8865C18.3442 22.8865 17.012 21.5422 17 19.8865C17.0098 17.9924 19.9991 15 19.9991 15Z"),
-            fill = null,
-            stroke = SolidColor(Color.Black),
-            strokeLineWidth = 1.49993f,
             strokeLineCap = StrokeCap.Round,
             strokeLineJoin = StrokeJoin.Round,
         )
     }.build()
 }
-
 /** Fountain pen nib; signature. Iconoir `design-nib.svg` (MIT). */
 val Sign: ImageVector by lazy {
     ImageVector.Builder(
