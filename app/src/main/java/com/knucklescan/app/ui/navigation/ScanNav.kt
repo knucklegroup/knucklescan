@@ -524,6 +524,33 @@ fun ScanNav(modifier: Modifier = Modifier) {
             }
         }
 
+    /** Downsampled page bitmap for the batch grid; full pixels stay on disk. */
+    suspend fun loadThumbBitmap(
+        meta: com.knucklescan.app.data.PageMeta,
+        maxDim: Int = 512,
+    ): android.graphics.Bitmap? =
+        withContext(Dispatchers.IO) {
+            try {
+                val bytes = pageStore.loadPageBytes(meta.fileName)
+                val bounds = android.graphics.BitmapFactory.Options().apply {
+                    inJustDecodeBounds = true
+                }
+                android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                var sample = 1
+                while ((bounds.outWidth / sample) > maxDim ||
+                    (bounds.outHeight / sample) > maxDim
+                ) {
+                    sample *= 2
+                }
+                val opts = android.graphics.BitmapFactory.Options().apply {
+                    inSampleSize = sample
+                }
+                android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+            } catch (_: Exception) {
+                null
+            }
+        }
+
     // Live detection overlay while the Scan tab is visible. The stabilizer
     // only lets a quad through after 3 steady frames, so flicker never draws.
     LaunchedEffect(hasPermission, tab) {
@@ -1275,6 +1302,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
                 )
                 Tab.Pages -> PagesScreen(
                     pages = batch.pages,
+                    loadThumb = ::loadThumbBitmap,
                     onSelect = { previewId = it },
                     onDelete = { id ->
                         batch.pages.firstOrNull { it.id == id }?.let { meta ->
