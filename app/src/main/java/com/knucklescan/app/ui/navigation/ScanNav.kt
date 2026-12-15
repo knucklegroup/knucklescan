@@ -86,6 +86,7 @@ import com.knucklescan.app.ui.state.update
 import com.knucklescan.scanner.ColorMode
 import com.knucklescan.scanner.ImageSize
 import com.knucklescan.scanner.Mode
+import com.knucklescan.app.ui.screens.highlightWidth
 import com.knucklescan.scanner.Point
 import com.knucklescan.scanner.Quad
 import com.knucklescan.scanner.createQuad
@@ -746,6 +747,55 @@ fun ScanNav(modifier: Modifier = Modifier) {
         }
     }
 
+    /** Spot cleanup: covers brushed marks with the picked color, on-device. */
+    fun cleanPage(meta: PageMeta, strokes: List<InkStroke>, alpha: Float) {
+        if (capturing || strokes.isEmpty()) return
+        capturing = true
+        scope.launch(Dispatchers.IO) {
+            try {
+                val bytes = pageStore.loadPageBytes(meta.fileName)
+                val base = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                    ?: throw IllegalStateException("Page missing")
+                val out = base.copy(android.graphics.Bitmap.Config.ARGB_8888, true)
+                base.recycle()
+                val canvas = android.graphics.Canvas(out)
+                val width = highlightWidth(out.width)
+                for (stroke in strokes.filter { it.points.isNotEmpty() }) {
+                    val paint = android.graphics.Paint(
+                        android.graphics.Paint.ANTI_ALIAS_FLAG,
+                    ).apply {
+                        style = android.graphics.Paint.Style.STROKE
+                        strokeJoin = android.graphics.Paint.Join.ROUND
+                        strokeCap = android.graphics.Paint.Cap.ROUND
+                        strokeWidth = width
+                        color = stroke.color
+                        this.alpha = (alpha.coerceIn(0f, 1f) * 255f).toInt()
+                    }
+                    if (stroke.points.size == 1) {
+                        val p = stroke.points.first()
+                        canvas.drawCircle(p.x, p.y, width / 2f, paint)
+                    } else {
+                        val path = android.graphics.Path()
+                        path.moveTo(stroke.points.first().x, stroke.points.first().y)
+                        for (point in stroke.points.drop(1)) {
+                            path.lineTo(point.x, point.y)
+                        }
+                        canvas.drawPath(path, paint)
+                    }
+                }
+                val jpeg = java.io.ByteArrayOutputStream()
+                out.compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, jpeg)
+                out.recycle()
+                pageStore.overwritePage(meta.fileName, jpeg.toByteArray())
+                previewRefresh++
+            } catch (e: Exception) {
+                previewNotice = "Cleanup failed: ${e.message}"
+            } finally {
+                capturing = false
+            }
+        }
+    }
+
     fun capture() {
         if (capturing) return
         autoArmed = false
@@ -1083,6 +1133,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
                     previewId = null
                 },
                 onSaveAnnotations = { meta, strokes, sig -> saveAnnotations(meta, strokes, sig) },
+                onClean = { meta, strokes, alpha -> cleanPage(meta, strokes, alpha) },
                 modifier = screenModifier,
             )
             else -> when (tab) {

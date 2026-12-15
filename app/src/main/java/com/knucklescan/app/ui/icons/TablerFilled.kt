@@ -446,6 +446,15 @@ val Guides: ImageVector by lazy {
     }
 }
 
+/** Tilted eraser bar for spot cleanup. */
+val Eraser: ImageVector by lazy {
+    filledIcon("Eraser") {
+        path(fill = SolidColor(Color.Black)) {
+            moveTo(14.83f, 5.93f); lineTo(19.07f, 10.17f); lineTo(9.17f, 20.07f); lineTo(4.93f, 15.83f); close()
+        }
+    }
+}
+
 /** Opposing arrows for flipping front/back camera. */
 val Flip: ImageVector by lazy {
     filledIcon("Flip") {

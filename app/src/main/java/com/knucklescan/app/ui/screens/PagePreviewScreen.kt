@@ -64,6 +64,7 @@ import com.knucklescan.app.ui.icons.Check
 import com.knucklescan.app.ui.icons.Close
 import com.knucklescan.app.ui.icons.Crop
 import com.knucklescan.app.ui.icons.Delete
+import com.knucklescan.app.ui.icons.Eraser
 import com.knucklescan.app.ui.icons.Marker
 import com.knucklescan.app.ui.icons.Pen
 import com.knucklescan.app.ui.icons.Rotate
@@ -96,6 +97,7 @@ fun PagePreviewScreen(
     onFilter: (PageMeta, ColorMode) -> Unit,
     onDelete: (PageMeta) -> Unit,
     onSaveAnnotations: (PageMeta, List<InkStroke>, List<List<InkPoint>>?) -> Unit,
+    onClean: (PageMeta, List<InkStroke>, Float) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     BackHandler(onBack = onBack)
@@ -124,11 +126,22 @@ fun PagePreviewScreen(
     var showSign by remember { mutableStateOf(false) }
     var pendingSig by remember { mutableStateOf<List<List<InkPoint>>?>(null) }
     var strokes by remember(current?.meta?.id) { mutableStateOf(listOf<InkStroke>()) }
+    var cleaning by remember { mutableStateOf(false) }
+    var cleanStrokes by remember(current?.meta?.id) { mutableStateOf(listOf<InkStroke>()) }
+    var cleanAlpha by remember { mutableStateOf(0.8f) }
+    var cleanColor by remember { mutableStateOf(0xFFFFFFFF.toInt()) }
+    var picking by remember { mutableStateOf(false) }
 
     fun exitAnnotate() {
         annotating = false
         strokes = emptyList()
         pendingSig = null
+    }
+
+    fun exitCleaning() {
+        cleaning = false
+        cleanStrokes = emptyList()
+        picking = false
     }
 
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -138,14 +151,21 @@ fun PagePreviewScreen(
         ) {
             if (annotating) {
                 RowIconButton(Close, "Discard annotations", ::exitAnnotate)
+            } else if (cleaning) {
+                RowIconButton(Close, "Discard cleanup", ::exitCleaning)
             } else {
                 RowIconButton(Close, "Back to pages", onBack)
             }
             Column(Modifier.weight(1f)) {
-                Text(
-                    if (annotating) "Annotate" else current?.title ?: "",
-                    style = MaterialTheme.typography.titleMedium,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        if (annotating) "Annotate" else if (cleaning) "Cleanup" else current?.title ?: "",
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    if (!annotating && !cleaning && current != null) {
+                        )
+                    }
+                }
                 Text(
                     if (annotating) {
                         "Draw with one finger" + (pendingSig?.let { " · signature ready" } ?: "")
@@ -162,7 +182,7 @@ fun PagePreviewScreen(
             key = { pages[it].meta.id },
             modifier = Modifier.weight(1f).fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            userScrollEnabled = !annotating && zoomed[current?.meta?.id] != true,
+            userScrollEnabled = !annotating && !cleaning && zoomed[current?.meta?.id] != true,
         ) { page ->
             val item = pages[page]
             if (annotating && page == pagerState.currentPage) {
@@ -173,6 +193,23 @@ fun PagePreviewScreen(
                     strokes = strokes,
                     loadBitmap = loadBitmap,
                     onStroke = { strokes = strokes + it },
+                )
+            } else if (cleaning && page == pagerState.currentPage) {
+                AnnotateCanvas(
+                    meta = item.meta,
+                    tool = InkTool.HIGHLIGHT,
+                    color = cleanColor,
+                    strokes = cleanStrokes,
+                    loadBitmap = loadBitmap,
+                    onStroke = { cleanStrokes = cleanStrokes + it },
+                    zoomEnabled = true,
+                    alphaScale = cleanAlpha,
+                    solidInk = true,
+                    picking = picking,
+                    onPickColor = {
+                        cleanColor = it
+                        picking = false
+                    },
                 )
             } else {
                 ZoomablePageImage(
@@ -233,6 +270,71 @@ fun PagePreviewScreen(
                         exitAnnotate()
                     },
                     enabled = !busy && (strokes.isNotEmpty() || pendingSig != null),
+                    emphasized = true,
+                )
+            }
+        }
+        if (cleaning) {
+            Text(
+                if (picking) {
+                    "Tap the page to pick the cover color."
+                } else {
+                    "Pinch to zoom. Tap the dot to pick a cover color from the page, then brush over marks."
+                },
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            ) {
+                ColorDot(
+                    color = cleanColor,
+                    selected = picking,
+                    onClick = { picking = true },
+                )
+                Text(
+                    "Brush",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Slider(
+                    value = cleanAlpha,
+                    onValueChange = { cleanAlpha = it },
+                    valueRange = 0.1f..1f,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ToolButton(
+                    Back,
+                    "Undo",
+                    { cleanStrokes = cleanStrokes.dropLast(1) },
+                    enabled = !busy && cleanStrokes.isNotEmpty(),
+                )
+                ToolButton(
+                    Close,
+                    "Clear",
+                    { cleanStrokes = emptyList() },
+                    enabled = !busy && cleanStrokes.isNotEmpty(),
+                )
+                ToolButton(
+                    Check,
+                    "Apply",
+                    {
+                        val meta = current?.meta
+                        val mask = cleanStrokes
+                        val alpha = cleanAlpha
+                        exitCleaning()
+                        if (meta != null) onClean(meta, mask, alpha)
+                    },
+                    enabled = !busy && cleanStrokes.isNotEmpty(),
                     emphasized = true,
                 )
             }
@@ -329,7 +431,16 @@ fun PagePreviewScreen(
                         pendingSig = null
                         annotating = true
                     },
-                    enabled = !busy && current != null,
+                    enabled = !busy && !cleaning && current != null,
+                )
+                ToolButton(
+                    Eraser,
+                    "Cleanup",
+                    {
+                        cleanStrokes = emptyList()
+                        cleaning = true
+                    },
+                    enabled = !busy && !annotating && current != null,
                 )
                 ToolButton(
                     Delete,
