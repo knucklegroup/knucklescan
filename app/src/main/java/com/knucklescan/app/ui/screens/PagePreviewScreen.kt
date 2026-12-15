@@ -283,30 +283,15 @@ fun PagePreviewScreen(
             }
         }
         if (cleaning) {
-            Text(
-                if (picking) {
-                    "Tap the page to pick the cover color."
-                } else {
-                    "Pinch to zoom. Tap the dot to pick a cover color from the page, then brush over marks."
-                },
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
             ) {
                 ColorDot(
                     color = cleanColor,
                     selected = picking,
                     onClick = { picking = true },
-                )
-                Text(
-                    "Brush",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Slider(
                     value = cleanAlpha,
@@ -314,23 +299,15 @@ fun PagePreviewScreen(
                     valueRange = 0.1f..1f,
                     modifier = Modifier.weight(1f),
                 )
-            }
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ToolButton(
+                RowIconButton(
                     Back,
-                    "Undo",
+                    if (picking) "Pick a cover color from the page" else "Undo",
                     { cleanStrokes = cleanStrokes.dropLast(1) },
-                    enabled = !busy && cleanStrokes.isNotEmpty(),
                 )
-                ToolButton(
+                RowIconButton(
                     Close,
                     "Clear",
                     { cleanStrokes = emptyList() },
-                    enabled = !busy && cleanStrokes.isNotEmpty(),
                 )
                 ToolButton(
                     Check,
