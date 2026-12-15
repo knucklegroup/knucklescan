@@ -2,6 +2,7 @@ package com.knucklescan.app.pdf
 
 import android.graphics.Bitmap
 import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.pdf.PdfDocument
 import com.knucklescan.scanner.OcrTextBox
 import java.io.ByteArrayOutputStream
@@ -28,9 +29,13 @@ object PdfExporter {
                 val pdfPage = document.startPage(info)
                 try {
                     val canvas = pdfPage.canvas
+                    // Draw the full-resolution bitmap into the page rect. The
+                    // viewer scales it to fit, so no pixels are thrown away.
                     canvas.drawBitmap(
-                        Bitmap.createScaledBitmap(page.bitmap, PAGE_WIDTH_PT, heightPt, true),
-                        0f, 0f, null,
+                        page.bitmap,
+                        null,
+                        RectF(0f, 0f, PAGE_WIDTH_PT.toFloat(), heightPt.toFloat()),
+                        null,
                     )
                     if (drawText) {
                         val paint = Paint().apply { setARGB(255, 0, 0, 0) }

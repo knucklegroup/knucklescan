@@ -21,6 +21,7 @@ import kotlinx.coroutines.withContext
 
 /** JPEG quality tier for PDF page width: Best keeps detail, Smaller saves space. */
 fun pdfMaxWidth(quality: Int): Int = when {
+    quality >= 100 -> Int.MAX_VALUE
     quality >= 90 -> 2400
     quality >= 80 -> 1600
     else -> 1100
@@ -160,6 +161,8 @@ class ExportRunner(
 
     /** Re-encodes stored JPEG bytes at the chosen quality. Falls back to input. */
     private fun reencodeJpeg(bytes: ByteArray, quality: Int): ByteArray {
+        // Lossless tier: keep the stored scan bytes untouched, no second encode.
+        if (quality >= 100) return bytes
         return try {
             val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return bytes
             val out = ByteArrayOutputStream()

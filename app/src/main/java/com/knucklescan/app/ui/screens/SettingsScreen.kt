@@ -28,7 +28,7 @@ import com.knucklescan.scanner.ColorMode
 // Everything else stays automatic, in the FairScan spirit.
 
 private val Modes = listOf(ColorMode.COLOR, ColorMode.GRAYSCALE, ColorMode.BLACK_AND_WHITE)
-private val Qualities = listOf(70, 85, 95)
+private val Qualities = listOf(70, 85, 95, 100)
 
 @Composable
 fun SettingsScreen(

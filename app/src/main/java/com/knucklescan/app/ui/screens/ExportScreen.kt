@@ -42,7 +42,7 @@ import com.knucklescan.app.ui.state.ExportOptions
 // Export sheet: format cards, filename, and options. The result lands in
 // Download/knucklescan and appears in the library.
 
-private val QualityPresets = listOf(70, 85, 95)
+private val QualityPresets = listOf(70, 85, 95, 100)
 
 @Composable
 fun ExportScreen(
@@ -131,8 +131,9 @@ fun ExportScreen(
                 label = {
                     when (it) {
                         70 -> "Smaller"
+                        85 -> "Balanced"
                         95 -> "Best"
-                        else -> "Balanced"
+                        else -> "Lossless"
                     }
                 },
                 onSelect = { onChange(options.copy(quality = it)) },

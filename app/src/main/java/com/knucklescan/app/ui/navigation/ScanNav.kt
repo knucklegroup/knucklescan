@@ -953,7 +953,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
             showSettings -> SettingsScreen(
                 defaultMode = mode,
                 ocrEnabled = exportOptions.ocrEnabled,
-                jpegQuality = settingsStore.jpegQuality,
+                jpegQuality = settingsQuality,
                 ocrLangs = ocrLangs,
                 downloadingLang = downloadingLang,
                 langError = langError,
@@ -966,7 +966,11 @@ fun ScanNav(modifier: Modifier = Modifier) {
                     exportOptions = exportOptions.copy(ocrEnabled = it)
                     settingsStore.ocrEnabled = it
                 },
-                onQualityChange = { settingsStore.jpegQuality = it },
+                onQualityChange = {
+                    settingsQuality = it
+                    settingsStore.jpegQuality = it
+                    exportOptions = exportOptions.copy(quality = it)
+                },
                 onBack = { showSettings = false },
                 modifier = screenModifier,
             )
@@ -1242,3 +1246,4 @@ private fun decodeImport(context: android.content.Context, uri: android.net.Uri)
         remoteBusy || syncDirty || remote.lastSyncMs == 0L -> SyncStatus.UNSYNCED
         else -> SyncStatus.SYNCED
     }
+    var settingsQuality by remember { mutableStateOf(settingsStore.jpegQuality) }

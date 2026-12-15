@@ -7,7 +7,11 @@ class ExportQualityTest {
     @Test
     fun `best tier keeps full width`() {
         assertEquals(2400, pdfMaxWidth(95))
-        assertEquals(2400, pdfMaxWidth(100))
+    }
+
+    @Test
+    fun `lossless tier disables downscaling`() {
+        assertEquals(Int.MAX_VALUE, pdfMaxWidth(100))
     }
 
     @Test
