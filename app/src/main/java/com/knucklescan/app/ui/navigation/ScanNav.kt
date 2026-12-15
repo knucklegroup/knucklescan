@@ -204,6 +204,8 @@ fun ScanNav(modifier: Modifier = Modifier) {
     var folders by remember { mutableStateOf(emptyList<com.knucklescan.app.data.FolderMeta>()) }
     var libraryFolderId by remember { mutableStateOf<Long?>(null) }
     var libraryNotice by remember { mutableStateOf<String?>(null) }
+    // Folder open when "+ New Scan" was tapped. Fresh exports file here.
+    var pendingFolderId by remember { mutableStateOf<Long?>(null) }
     var rules by remember { mutableStateOf(emptyList<Rule>()) }
     var showRules by remember { mutableStateOf(false) }
     var diffIds by remember { mutableStateOf<Pair<Long, Long>?>(null) }
@@ -1137,6 +1139,15 @@ fun ScanNav(modifier: Modifier = Modifier) {
                         try {
                             val exported = exporter.export(batch.pages, exportOptions)
                             applyRules(exported)
+                            val targetFolder = pendingFolderId
+                            pendingFolderId = null
+                            if (targetFolder != null && folders.any { it.id == targetFolder }) {
+                                withContext(Dispatchers.IO) {
+                                    exported.forEach { libraryStore.moveDoc(it.id, targetFolder) }
+                                }
+                                libraryNotice =
+                                    "Saved to ${folders.first { it.id == targetFolder }.name}"
+                            }
                             autoSendRemote(exported)
                             batch = batch.clear()
                             exporting = false
@@ -1351,7 +1362,10 @@ fun ScanNav(modifier: Modifier = Modifier) {
                     showUndo = trash != null,
                     undoSecs = trashSecs,
                     onUndo = { trash = null },
-                    onNewScan = { tab = Tab.Scan },
+                    onNewScan = {
+                        pendingFolderId = libraryFolderId
+                        tab = Tab.Scan
+                    },
                     onRules = { showRules = true },
                     onSettings = { showSettings = true },
                     onBackup = { showRemote = true },

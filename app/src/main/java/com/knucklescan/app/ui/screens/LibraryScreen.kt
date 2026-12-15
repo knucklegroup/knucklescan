@@ -233,9 +233,9 @@ fun LibraryScreen(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         ) {
-            PrimaryButton("+ New", onNewScan, Modifier.weight(1f))
+            PrimaryButton("+ New Scan", onNewScan, Modifier.weight(1f))
         }
-        if (currentFolderId == null && query.isBlank() && filter == DocFilter.ALL) {
+        if (currentFolderId == null) {
             Text(
                 "Folders",
                 style = MaterialTheme.typography.titleMedium,
