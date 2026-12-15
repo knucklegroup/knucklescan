@@ -58,6 +58,7 @@ import com.knucklescan.app.ui.icons.Star
 import com.knucklescan.app.ocr.TranslationService
 import com.knucklescan.app.ui.icons.Tag
 import com.knucklescan.app.ui.icons.Translate
+import com.knucklescan.app.ui.icons.Upload
 import com.knucklescan.app.ui.state.DocFilter
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -106,6 +107,7 @@ fun LibraryScreen(
     onSplit: (Long, String) -> Unit,
     onCompare: (Long, Long) -> Unit,
     onTranslate: (Long, String, String) -> Unit,
+    onSendRemote: (Long) -> Unit,
     notice: String?,
     onNewScan: () -> Unit,
     onRules: () -> Unit,
@@ -239,6 +241,7 @@ fun LibraryScreen(
                         onSplit = if (doc.isPdf) ({ splitDocId = doc.id }) else null,
                         onCompare = if (doc.ocrText.isNotBlank()) ({ compareSource = doc.id }) else null,
                         onTranslate = if (doc.ocrText.isNotBlank()) ({ translateDocId = doc.id }) else null,
+                        onSendRemote = { onSendRemote(doc.id) },
                     )
                 }
             }
@@ -259,6 +262,7 @@ fun LibraryScreen(
                                 RowIconButton(Compare, "Compare with another", { compareSource = doc.id })
                                 RowIconButton(Translate, "Translate text", { translateDocId = doc.id })
                             }
+                            RowIconButton(Upload, "Send to remote backup", { onSendRemote(doc.id) })
                             RowIconButton(Next, "Open document", { onOpen(doc) })
                         },
                         onClick = { onOpen(doc) },
@@ -459,6 +463,7 @@ private fun DocCard(
     onSplit: (() -> Unit)?,
     onCompare: (() -> Unit)?,
     onTranslate: (() -> Unit)?,
+    onSendRemote: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -489,6 +494,7 @@ private fun DocCard(
             if (onTranslate != null) {
                 RowIconButton(Translate, "Translate text", onTranslate)
             }
+            RowIconButton(Upload, "Send to remote backup", onSendRemote)
             RowIconButton(Folder, "Move to folder", onMove)
             RowIconButton(Delete, "Delete document", onDelete)
         }

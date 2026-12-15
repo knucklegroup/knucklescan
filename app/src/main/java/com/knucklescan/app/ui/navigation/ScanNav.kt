@@ -57,7 +57,9 @@ import com.knucklescan.app.ui.screens.ExportScreen
 import com.knucklescan.app.ui.screens.LibraryScreen
 import com.knucklescan.app.ui.screens.PagePreviewScreen
 import com.knucklescan.app.ui.screens.DiffScreen
+import com.knucklescan.app.data.RemoteStore
 import com.knucklescan.app.ui.screens.PreviewPage
+import com.knucklescan.app.ui.screens.RemoteScreen
 import com.knucklescan.app.ui.screens.RulesScreen
 import com.knucklescan.scanner.intel.diffWords
 import com.knucklescan.scanner.intel.suggestName
@@ -115,6 +117,11 @@ fun ScanNav(modifier: Modifier = Modifier) {
     val pageStore = remember { PageStore(context) }
     val langStore = remember { OcrLanguageStore(context) }
     val translator = remember { TranslationService() }
+    val remoteStore = remember { RemoteStore(context) }
+    var remote by remember { mutableStateOf(remoteStore.load()) }
+    var showRemote by remember { mutableStateOf(false) }
+    var remoteBusy by remember { mutableStateOf(false) }
+    var remoteResult by remember { mutableStateOf<String?>(null) }
     val rulesStore = remember { RulesStore(context) }
     val signatureStore = remember { SignatureStore(context) }
     var previewNotice by remember { mutableStateOf<String?>(null) }
@@ -207,6 +214,46 @@ fun ScanNav(modifier: Modifier = Modifier) {
                 translationError = "Translate failed: ${e.message}"
             } finally {
                 translationBusy = false
+            }
+        }
+    }
+
+    /** Sends one library document to the configured remote, reporting back. */
+    fun sendRemote(id: Long) {
+        val doc = docs.firstOrNull { it.id == id } ?: return
+        if (remoteBusy) return
+        remoteBusy = true
+        libraryNotice = null
+        scope.launch {
+            try {
+                val bytes = withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(Uri.parse(doc.uri))?.use { it.readBytes() }
+                } ?: throw IllegalStateException("Cannot read file")
+                val mime = if (doc.isPdf) "application/pdf" else "image/jpeg"
+                val failed = remoteStore.upload(remote, doc.name, bytes, mime)
+                libraryNotice = failed ?: "Sent ${doc.name}"
+                refreshLibrary()
+            } catch (e: Exception) {
+                libraryNotice = "Send failed: ${e.message}"
+            } finally {
+                remoteBusy = false
+            }
+        }
+    }
+
+    /** Auto-sends fresh exports when the remote switch is on. */
+    suspend fun autoSendRemote(exported: List<DocMeta>) = withContext(Dispatchers.IO) {
+        if (!remote.autoSend) return@withContext
+        for (doc in exported) {
+            try {
+                val bytes = context.contentResolver.openInputStream(Uri.parse(doc.uri))?.use { it.readBytes() }
+                    ?: continue
+                val mime = if (doc.isPdf) "application/pdf" else "image/jpeg"
+                val failed = remoteStore.upload(remote, doc.name, bytes, mime)
+                withContext(Dispatchers.Main) {
+                    libraryNotice = failed ?: "Sent ${doc.name}"
+                }
+            } catch (_: Exception) {
             }
         }
     }
@@ -649,7 +696,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
     // Full-screen steps own the display: no tab bar over crop, preview,
     // export, or settings.
     val fullscreen = croppingId != null || previewId != null || exporting || showSettings || showRules ||
-        diffIds != null || translationDoc != null
+        diffIds != null || translationDoc != null || showRemote
     Scaffold(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.background,
@@ -685,6 +732,27 @@ fun ScanNav(modifier: Modifier = Modifier) {
         val cropping = batch.pages.firstOrNull { it.id == croppingId }
         val previewing = batch.pages.firstOrNull { it.id == previewId }
         when {
+            showRemote -> RemoteScreen(
+                config = remote,
+                busy = remoteBusy,
+                result = remoteResult,
+                onSave = {
+                    remoteStore.save(it)
+                    remote = it
+                    remoteResult = "Saved"
+                },
+                onTest = {
+                    if (remoteBusy) return@RemoteScreen
+                    remoteBusy = true
+                    remoteResult = null
+                    scope.launch {
+                        remoteResult = remoteStore.test(remote) ?: "Connection works"
+                        remoteBusy = false
+                    }
+                },
+                onBack = { showRemote = false },
+                modifier = screenModifier,
+            )
             translationDoc != null -> TranslationScreen(
                 title = translationDoc?.name ?: "Translation",
                 subtitle = translationSubtitle,
@@ -759,6 +827,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
                     settingsStore.ocrEnabled = it
                 },
                 onQualityChange = { settingsStore.jpegQuality = it },
+                onRemote = { showRemote = true },
                 onBack = { showSettings = false },
                 modifier = screenModifier,
             )
@@ -780,6 +849,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
                         try {
                             val exported = exporter.export(batch.pages, exportOptions)
                             applyRules(exported)
+                            autoSendRemote(exported)
                             batch = batch.clear()
                             exporting = false
                             refreshLibrary()
@@ -981,6 +1051,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
                     onSplit = { id, spec -> splitDoc(id, spec) },
                     onCompare = { a, b -> diffIds = a to b },
                     onTranslate = { id, source, target -> translateDoc(id, source, target) },
+                    onSendRemote = { sendRemote(it) },
                     notice = libraryNotice,
                     onNewScan = { tab = Tab.Scan },
                     onRules = { showRules = true },

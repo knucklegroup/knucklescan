@@ -328,6 +328,21 @@ val Sign: ImageVector by lazy {
     }
 }
 
+/** Tray with an up arrow: send to remote. */
+val Upload: ImageVector by lazy {
+    filledIcon("Upload") {
+        rect(3f, 15f, 21f, 17f)
+        rect(3f, 17f, 5f, 21f)
+        rect(19f, 17f, 21f, 21f)
+        rect(3f, 19f, 21f, 21f)
+        path(fill = SolidColor(Color.Black)) {
+            moveTo(11f, 13f); lineTo(13f, 13f); lineTo(13f, 3f); lineTo(11f, 3f); close()
+            moveTo(12f, 1f); lineTo(17f, 6f); lineTo(15f, 8f); lineTo(12f, 5f)
+            lineTo(9f, 8f); lineTo(7f, 6f); close()
+        }
+    }
+}
+
 /** Forward chevron. */
 val Next: ImageVector by lazy {
     filledIcon("Next") {

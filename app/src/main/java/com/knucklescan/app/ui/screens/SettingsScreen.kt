@@ -13,6 +13,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,6 +42,7 @@ fun SettingsScreen(
     onOcrChange: (Boolean) -> Unit,
     onQualityChange: (Int) -> Unit,
     onToggleLang: (String) -> Unit,
+    onRemote: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -121,8 +123,9 @@ fun SettingsScreen(
         }
         Row(
             Modifier.fillMaxWidth().padding(16.dp),
-            horizontalArrangement = Arrangement.End,
+            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
         ) {
+            TextButton(onClick = onRemote) { Text("Remote backup") }
             PrimaryButton("Done", onBack)
         }
     }
