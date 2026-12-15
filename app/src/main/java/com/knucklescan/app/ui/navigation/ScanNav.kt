@@ -71,6 +71,7 @@ import com.knucklescan.app.ui.screens.ScannerScreen
 import com.knucklescan.app.ui.screens.SettingsScreen
 import com.knucklescan.app.pdf.PdfTools
 import com.knucklescan.app.pdf.parsePageRanges
+import com.knucklescan.app.MainActivity
 import com.knucklescan.app.ui.state.BatchState
 import com.knucklescan.app.ui.state.ExportFormat
 import com.knucklescan.app.ui.state.ExportOptions
@@ -90,6 +91,7 @@ import com.knucklescan.scanner.createQuad
 import com.knucklescan.scanner.detectDocumentQuad
 import com.knucklescan.scanner.scaledTo
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
@@ -99,6 +101,8 @@ private fun fullFrameQuad(): Quad = createQuad(
     listOf(Point(0.0, 0.0), Point(1.0, 0.0), Point(1.0, 1.0), Point(0.0, 1.0)),
 )
 
+/** Continuous detection time before the shutter fires on its own. */
+private const val AUTO_CAPTURE_MS = 2500L
 // App navigation and capture orchestration: tabs (Scan, Pages, Library),
 // full-screen Crop/Export/Settings steps, live segmentation overlay,
 // shutter processing, and export-to-library.
@@ -188,6 +192,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
     var libraryQuery by remember { mutableStateOf("") }
     var libraryFilter by remember { mutableStateOf(com.knucklescan.app.ui.state.DocFilter.ALL) }
     var libraryGrid by remember { mutableStateOf(false) }
+    var autoArmed by remember { mutableStateOf(true) }
 
     fun refreshLibrary() {
         scope.launch(Dispatchers.IO) {
@@ -702,6 +707,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
 
     fun capture() {
         if (capturing) return
+        autoArmed = false
         capturing = true
         notice = null
         camera.takePhoto(
@@ -727,6 +733,42 @@ fun ScanNav(modifier: Modifier = Modifier) {
                 capturing = false
             },
         )
+    }
+
+    // Auto-shutter: a document held in view for 2.5s captures itself.
+    // Any capture disarms until the frame loses the document and finds it
+    // again, so one steady hold never bursts into duplicates.
+    val quadPresent = liveQuad != null
+    LaunchedEffect(quadPresent, tab, croppingId, previewId, exporting, capturing) {
+        if (!quadPresent || !autoArmed || tab != Tab.Scan || croppingId != null ||
+            previewId != null || exporting || capturing
+        ) {
+            return@LaunchedEffect
+        }
+        delay(AUTO_CAPTURE_MS)
+        if (autoArmed && liveQuad != null && tab == Tab.Scan && !capturing &&
+            croppingId == null && previewId == null && !exporting
+        ) {
+            autoArmed = false
+            capture()
+        }
+    }
+    LaunchedEffect(quadPresent, tab) {
+        if (!quadPresent || tab != Tab.Scan) autoArmed = true
+    }
+
+    // Volume keys capture only on a bare viewfinder, never over crop,
+    // preview, export, or settings.
+    val activity = remember(context) { context as? MainActivity }
+    LaunchedEffect(tab, croppingId, previewId, exporting) {
+        activity?.onVolumeCapture = {
+            if (tab == Tab.Scan && croppingId == null && previewId == null && !exporting) {
+                capture()
+                true
+            } else {
+                false
+            }
+        }
     }
 
     // Full-screen steps own the display: no tab bar over crop, preview,
@@ -996,7 +1038,6 @@ fun ScanNav(modifier: Modifier = Modifier) {
                     onPermissionChange = { hasPermission = it },
                     onModeChange = { mode = it },
                     onCapture = ::capture,
-                    onClose = { tab = Tab.Library },
                     onNext = { tab = Tab.Pages },
                     onFlip = {
                         camera.flip()

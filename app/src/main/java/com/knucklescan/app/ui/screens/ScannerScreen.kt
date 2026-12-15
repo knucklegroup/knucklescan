@@ -6,14 +6,20 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -31,7 +37,6 @@ import androidx.core.content.ContextCompat
 import com.knucklescan.app.ui.components.SegmentedControl
 import com.knucklescan.app.ui.components.doubleTapToCapture
 import com.knucklescan.app.ui.icons.Capture
-import com.knucklescan.app.ui.icons.Close
 import com.knucklescan.app.ui.icons.Flash
 import com.knucklescan.app.ui.icons.Flip
 import com.knucklescan.app.ui.icons.Guides
@@ -69,7 +74,6 @@ fun ScannerScreen(
     onPermissionChange: (Boolean) -> Unit,
     onModeChange: (ColorMode) -> Unit,
     onCapture: () -> Unit,
-    onClose: () -> Unit,
     onNext: () -> Unit,
     onFlip: () -> Unit,
     onTorch: () -> Unit,
@@ -102,17 +106,23 @@ fun ScannerScreen(
             if (guides) GuidesOverlay(Modifier.fillMaxSize())
         }
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onClose) {
-                Icon(Close, contentDescription = "Close camera", tint = Color.White)
-            }
-        }
-        Box(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp)) {
-            IconButton(onClick = onNext, enabled = pageCount > 0, modifier = Modifier.align(Alignment.TopEnd)) {
-                Icon(Next, contentDescription = "Review pages", tint = Color.White)
-            }
+            Spacer(Modifier.weight(1f))
+            SegmentedControl(
+                options = Modes,
+                selected = mode,
+                label = ::modeLabel,
+                onSelect = onModeChange,
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = "$pageCount",
+                style = MaterialTheme.typography.labelMedium,
+                color = Color.White,
+            )
+            Spacer(Modifier.weight(1f))
         }
         Text(
             text = when {
@@ -137,24 +147,31 @@ fun ScannerScreen(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.padding(bottom = 12.dp),
+            val hasPages = pageCount > 0
+            val pagesTint = Color.White
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                SegmentedControl(
-                    options = Modes,
-                    selected = mode,
-                    label = ::modeLabel,
-                    onSelect = onModeChange,
-                )
-                Text(
-                    text = "$pageCount",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Color.White,
-                )
+                ShutterButton(onClick = onCapture, enabled = hasPermission && !capturing)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .clickable(enabled = hasPages, onClick = onNext)
+                        .padding(end = 8.dp, top = 4.dp, bottom = 4.dp),
+                ) {
+                    Text(
+                        text = if (hasPages) "Go to Pages" else "No Scans yet",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = pagesTint,
+                    )
+                    if (hasPages) {
+                        Icon(Next, contentDescription = "Review pages", tint = pagesTint)
+                    }
+                }
             }
-            ShutterButton(onClick = onCapture, enabled = hasPermission && !capturing)
             Row(
                 Modifier.fillMaxWidth().background(Color.Black).padding(vertical = 10.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
