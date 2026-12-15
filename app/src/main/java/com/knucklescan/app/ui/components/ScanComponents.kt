@@ -4,13 +4,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Divider
@@ -101,6 +104,7 @@ fun <T> SegmentedControl(
     label: (T) -> String,
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(0.dp)) {
         options.forEach { option ->
@@ -116,7 +120,7 @@ fun <T> SegmentedControl(
                         else MaterialTheme.colorScheme.background,
                     )
                     .border(1.dp, MaterialTheme.colorScheme.primary)
-                    .clickable { onSelect(option) }
+                    .clickable(enabled = enabled) { onSelect(option) }
                     .padding(horizontal = 16.dp, vertical = 10.dp),
             )
         }
@@ -125,12 +129,33 @@ fun <T> SegmentedControl(
 
 /** Small icon affordance with a short label. */
 @Composable
-fun ToolButton(icon: ImageVector, label: String, onClick: () -> Unit, enabled: Boolean = true) {
+fun ToolButton(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    emphasized: Boolean = false,
+) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier.clickable(onClick = onClick, enabled = enabled).padding(8.dp),
     ) {
-        Icon(icon, contentDescription = label)
+        if (emphasized) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(48.dp)
+                    .background(MaterialTheme.colorScheme.onBackground, CircleShape),
+            ) {
+                Icon(
+                    icon,
+                    contentDescription = label,
+                    tint = MaterialTheme.colorScheme.background,
+                )
+            }
+        } else {
+            Icon(icon, contentDescription = label)
+        }
         Spacer(Modifier.height(4.dp))
         Text(label, style = MaterialTheme.typography.labelMedium)
     }

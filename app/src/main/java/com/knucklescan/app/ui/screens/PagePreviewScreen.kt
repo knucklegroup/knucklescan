@@ -10,10 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,11 +20,13 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import com.knucklescan.app.ui.components.RowIconButton
-import com.knucklescan.app.ui.icons.Adjustments
+import com.knucklescan.app.ui.components.SegmentedControl
+import com.knucklescan.app.ui.components.ToolButton
 import com.knucklescan.app.ui.icons.Close
 import com.knucklescan.app.ui.icons.Crop
 import com.knucklescan.app.ui.icons.Delete
 import com.knucklescan.app.ui.icons.Rotate
+import com.knucklescan.scanner.ColorMode
 
 // Page preview: the processed page large, with its mode and crop state.
 // From here the user adjusts the crop, deletes the page, or goes back
@@ -39,12 +37,12 @@ fun PagePreviewScreen(
     image: Bitmap?,
     title: String,
     meta: String,
-    filterLabel: String,
+    filter: ColorMode,
     busy: Boolean,
     onBack: () -> Unit,
     onAdjust: () -> Unit,
     onRotate: () -> Unit,
-    onFilter: () -> Unit,
+    onFilter: (ColorMode) -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -82,30 +80,38 @@ fun PagePreviewScreen(
                 )
             }
         }
-        // Current mode stays visible in the header meta line above.
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onDelete) {
-                Icon(Delete, contentDescription = "Delete page")
-            }
-            IconButton(onClick = onRotate) {
-                Icon(Rotate, contentDescription = "Rotate 90 degrees")
-            }
-            IconButton(onClick = onFilter, enabled = !busy) {
-                Icon(Adjustments, contentDescription = "Filter, currently $filterLabel")
-            }
-            FilledIconButton(
-                onClick = onAdjust,
+        // Every tool carries a caption, and the filter is an explicit
+        // Color / Gray / B&W strip instead of a mystery cycling icon.
+        Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+            Text(
+                "Filter",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+            )
+            SegmentedControl(
+                options = ColorMode.entries,
+                selected = filter,
+                label = {
+                    when (it) {
+                        ColorMode.COLOR -> "Color"
+                        ColorMode.GRAYSCALE -> "Gray"
+                        ColorMode.BLACK_AND_WHITE -> "B&W"
+                        ColorMode.ORIGINAL -> "Original"
+                    }
+                },
+                onSelect = onFilter,
                 enabled = !busy,
-                colors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = MaterialTheme.colorScheme.onBackground,
-                    contentColor = MaterialTheme.colorScheme.background,
-                ),
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+            )
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Crop, contentDescription = "Adjust crop")
+                ToolButton(Rotate, "Rotate", onRotate, enabled = !busy)
+                ToolButton(Crop, "Adjust", onAdjust, enabled = !busy, emphasized = true)
+                ToolButton(Delete, "Delete", onDelete)
             }
         }
     }

@@ -306,15 +306,11 @@ fun ScanNav(modifier: Modifier = Modifier) {
         }
     }
 
-    /** Cycles one page through Color, Gray, and B&W enhancement. */
-    fun cyclePageFilter(id: Long) {
+    /** Re-extracts one page in the chosen enhancement mode. */
+    fun setPageFilter(id: Long, next: ColorMode) {
         val meta = batch.pages.firstOrNull { it.id == id } ?: return
+        if (meta.colorMode() == next) return
         val quad = meta.toQuad() ?: fullFrameQuad()
-        val next = when (meta.colorMode()) {
-            ColorMode.COLOR -> ColorMode.GRAYSCALE
-            ColorMode.GRAYSCALE -> ColorMode.BLACK_AND_WHITE
-            else -> ColorMode.COLOR
-        }
         if (capturing) return
         capturing = true
         scope.launch {
@@ -478,7 +474,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
                 image = previewBitmap,
                 title = "Page ${batch.pages.indexOf(previewing) + 1}",
                 meta = previewing.describe(),
-                filterLabel = "Filter: ${previewing.describe().substringBefore(" · ")}",
+                filter = previewing.colorMode(),
                 busy = capturing,
                 onBack = { previewId = null },
                 onAdjust = {
@@ -486,7 +482,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
                     croppingId = previewing.id
                 },
                 onRotate = { rotatePage(previewing.id) },
-                onFilter = { cyclePageFilter(previewing.id) },
+                onFilter = { setPageFilter(previewing.id, it) },
                 onDelete = {
                     val meta = previewing
                     scope.launch(Dispatchers.IO) { pageStore.delete(meta) }
