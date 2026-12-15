@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -24,6 +25,9 @@ import androidx.compose.material3.Divider
 import com.knucklescan.app.ui.components.KnuckleDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
@@ -117,6 +121,9 @@ fun LibraryScreen(
     onSendRemote: (Long) -> Unit,
     onSummarize: (Long) -> Unit,
     notice: String?,
+    showUndo: Boolean = false,
+    undoSecs: Int = 10,
+    onUndo: () -> Unit = {},
     onNewScan: () -> Unit,
     onRules: () -> Unit,
     onSettings: () -> Unit,
@@ -265,6 +272,20 @@ fun LibraryScreen(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
         }
+        if (showUndo) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            ) {
+                Text(
+                    "Deleted",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = onUndo) { Text("Undo ($undoSecs)") }
+            }
+        }
         if (visibleDocs.isEmpty() && relatedVisible.isEmpty()) {
             EmptyState("Nothing here yet. Exported documents appear in this view.")
         } else if (grid) {
@@ -336,26 +357,51 @@ fun LibraryScreen(
                     }
                 }
                 items(visibleDocs, key = { it.id }) { doc ->
-                    ContentRow(
-                        title = doc.name,
-                        meta = "${doc.pageCount} pages · ${formatDate(doc.updatedMs)}${tagLine(doc)}",
-                        leading = { Icon(FileText, contentDescription = null) },
-                        trailing = {
-                            FavoriteButton(doc.favorite, { onToggleFavorite(doc.id) })
-                            RowIconButton(Tag, "Edit tags", { tagDocId = doc.id })
-                            if (doc.isPdf) {
-                                RowIconButton(Split, "Split pages out", { splitDocId = doc.id })
+                    val dismissState = rememberSwipeToDismissBoxState(
+                        confirmValueChange = { value ->
+                            if (value == SwipeToDismissBoxValue.EndToStart) {
+                                onDelete(doc.id)
+                                true
+                            } else {
+                                false
                             }
-                            if (doc.ocrText.isNotBlank()) {
-                                RowIconButton(Compare, "Compare with another", { compareSource = doc.id })
-                                RowIconButton(Translate, "Translate text", { translateDocId = doc.id })
-                                RowIconButton(Summary, "Summarize text", { onSummarize(doc.id) })
-                            }
-                            RowIconButton(Upload, "Send to remote backup", { onSendRemote(doc.id) })
-                            RowIconButton(Next, "Open document", { onOpen(doc) })
                         },
-                        onClick = { onOpen(doc) },
                     )
+                    SwipeToDismissBox(
+                        state = dismissState,
+                        enableDismissFromStartToEnd = false,
+                        backgroundContent = {
+                            if (dismissState.dismissDirection != SwipeToDismissBoxValue.Settled) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(Color(0xFFC62828)),
+                                ) {
+                                }
+                            }
+                        },
+                    ) {
+                        ContentRow(
+                            title = doc.name,
+                            meta = "${doc.pageCount} pages · ${formatDate(doc.updatedMs)}${tagLine(doc)}",
+                            leading = { Icon(FileText, contentDescription = null) },
+                            trailing = {
+                                FavoriteButton(doc.favorite, { onToggleFavorite(doc.id) })
+                                RowIconButton(Tag, "Edit tags", { tagDocId = doc.id })
+                                if (doc.isPdf) {
+                                    RowIconButton(Split, "Split pages out", { splitDocId = doc.id })
+                                }
+                                if (doc.ocrText.isNotBlank()) {
+                                    RowIconButton(Compare, "Compare with another", { compareSource = doc.id })
+                                    RowIconButton(Translate, "Translate text", { translateDocId = doc.id })
+                                    RowIconButton(Summary, "Summarize text", { onSummarize(doc.id) })
+                                }
+                                RowIconButton(Upload, "Send to remote backup", { onSendRemote(doc.id) })
+                                RowIconButton(Next, "Open document", { onOpen(doc) })
+                            },
+                            onClick = { onOpen(doc) },
+                        )
+                    }
                 }
             }
         }

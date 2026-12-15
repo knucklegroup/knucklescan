@@ -232,6 +232,28 @@ fun ScanNav(modifier: Modifier = Modifier) {
         }
     }
 
+    fun commitTrash(doc: DocMeta) {
+        scope.launch(Dispatchers.IO) {
+            libraryStore.remove(doc.id)
+            semanticIndex.remove(doc.id)
+            refreshLibrary()
+        }
+    }
+
+    // Deleted rows wait 10s for Undo before the file is really removed.
+    LaunchedEffect(trash) {
+        val pending = trash ?: return@LaunchedEffect
+        for (s in 10 downTo 1) {
+            trashSecs = s
+            delay(1000)
+            if (trash?.id != pending.id) return@LaunchedEffect
+        }
+        withContext(Dispatchers.Main) {
+            if (trash?.id == pending.id) trash = null
+        }
+        commitTrash(pending)
+    }
+
     /** Translates a document's stored OCR text into the target language. */
     fun translateDoc(id: Long, source: String, target: String) {
         val doc = docs.firstOrNull { it.id == id } ?: return
@@ -1188,7 +1210,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
                     modifier = screenModifier,
                 )
                 Tab.Library -> LibraryScreen(
-                    docs = docs,
+                    docs = docs.filter { it.id != trash?.id },
                     folders = folders,
                     currentFolderId = libraryFolderId,
                     query = libraryQuery,
@@ -1222,11 +1244,9 @@ fun ScanNav(modifier: Modifier = Modifier) {
                         context.startActivity(Intent.createChooser(intent, doc.name))
                     },
                     onDelete = { id ->
-                        scope.launch(Dispatchers.IO) {
-                            libraryStore.remove(id)
-                            semanticIndex.remove(id)
-                            refreshLibrary()
-                        }
+                        val old = trash
+                        trash = docs.firstOrNull { it.id == id }
+                        if (old != null && old.id != id) commitTrash(old)
                     },
                     related = semanticHits.filter { hit -> docs.any { it.id == hit.id } },
                     onToggleFavorite = { id ->
@@ -1258,6 +1278,9 @@ fun ScanNav(modifier: Modifier = Modifier) {
                         }
                     },
                     notice = libraryNotice,
+                    showUndo = trash != null,
+                    undoSecs = trashSecs,
+                    onUndo = { trash = null },
                     onNewScan = { tab = Tab.Scan },
                     onRules = { showRules = true },
                     onSettings = { showSettings = true },
@@ -1303,3 +1326,6 @@ private fun decodeImport(context: android.content.Context, uri: android.net.Uri)
         else -> SyncStatus.SYNCED
     }
     var settingsQuality by remember { mutableStateOf(settingsStore.jpegQuality) }
+    var trash by remember { mutableStateOf<DocMeta?>(null) }
+    var trashSecs by remember { mutableStateOf(10) }
+
