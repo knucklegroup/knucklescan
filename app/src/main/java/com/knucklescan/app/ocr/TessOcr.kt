@@ -45,11 +45,17 @@ class TessOcr(private val context: Context) {
         }
     }
 
-    /** Recognizes words on a downscaled copy; boxes are in that bitmap's pixels. */
+    /**
+     * Recognizes words on a downscaled copy, then maps boxes back to the
+     * source bitmap's pixels. Words below confidence are dropped so the
+     * PDF text layer holds no garbage.
+     */
     suspend fun recognize(source: Bitmap): List<OcrTextBox> = withContext(Dispatchers.Default) {
         val current = synchronized(lock) { if (!ready) null else api } ?: return@withContext emptyList()
         try {
             val scaled = downscale(source, MAX_DIM)
+            // Uniform downscale, so one factor maps every coordinate back.
+            val factor = source.width.toFloat() / scaled.width.toFloat()
             val boxes = synchronized(lock) {
                 current.setImage(scaled)
                 try {
@@ -59,7 +65,7 @@ class TessOcr(private val context: Context) {
                 }
             }
             if (scaled !== source) scaled.recycle()
-            boxes
+            boxes.map { it.upscaled(factor) }
         } catch (_: Exception) {
             emptyList()
         }
@@ -74,6 +80,7 @@ class TessOcr(private val context: Context) {
             do {
                 val text = iterator.getUTF8Text(level)?.trim().orEmpty()
                 if (text.isEmpty()) continue
+                if (iterator.confidence(level) < MIN_CONFIDENCE) continue
                 val box = iterator.getBoundingRect(level) ?: continue
                 out.add(
                     OcrTextBox(
@@ -90,19 +97,19 @@ class TessOcr(private val context: Context) {
         return out
     }
 
-    fun release() {
-        synchronized(lock) {
-            try {
-                api?.recycle()
-            } catch (_: Exception) {
-            }
-            api = null
-            ready = false
-        }
-    }
-
     companion object {
         private const val MAX_DIM = 2000
+        private const val MIN_CONFIDENCE = 30
+
+        /** Maps a box measured on the downscaled copy back to source pixels. */
+        fun OcrTextBox.upscaled(factor: Float): OcrTextBox {
+            fun Int.scaled(): Int = (this * factor).toInt()
+            return copy(
+                box = ImageRect(box.left.scaled(), box.top.scaled(), box.right.scaled(), box.bottom.scaled()),
+                lineHeight = lineHeight.scaled(),
+                lineBottom = lineBottom.scaled(),
+            )
+        }
 
         private fun downscale(source: Bitmap, maxDim: Int): Bitmap {
             val longest = maxOf(source.width, source.height)
@@ -114,6 +121,17 @@ class TessOcr(private val context: Context) {
                 (source.height * scale).toInt(),
                 true,
             )
+        }
+    }
+
+    fun release() {
+        synchronized(lock) {
+            try {
+                api?.recycle()
+            } catch (_: Exception) {
+            }
+            api = null
+            ready = false
         }
     }
 }

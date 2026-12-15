@@ -1,7 +1,9 @@
 package com.knucklescan.app.export
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import java.io.ByteArrayOutputStream
 import com.knucklescan.app.data.DocMeta
 import com.knucklescan.app.data.LibraryStore
 import com.knucklescan.app.data.PageMeta
@@ -13,6 +15,13 @@ import com.knucklescan.app.ui.state.ExportFormat
 import com.knucklescan.app.ui.state.ExportOptions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+
+/** JPEG quality tier for PDF page width: Best keeps detail, Smaller saves space. */
+fun pdfMaxWidth(quality: Int): Int = when {
+    quality >= 90 -> 2400
+    quality >= 80 -> 1600
+    else -> 1100
+}
 
 /** Turns a batch of pages into library documents (PDF or JPEG files). */
 class ExportRunner(
@@ -27,10 +36,13 @@ class ExportRunner(
         require(metas.isNotEmpty()) { "No pages to export" }
         return withContext(Dispatchers.Default) {
             if (options.format == ExportFormat.PDF) {
+                val maxWidth = pdfMaxWidth(options.quality)
                 val pdfPages = metas.map { meta ->
                     val bytes = withContext(Dispatchers.IO) { pages.loadPageBytes(meta.fileName) }
-                    val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                    val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
                         ?: throw IllegalStateException("Decode failed for ${meta.fileName}")
+                    val bitmap = downscaleToWidth(decoded, maxWidth)
+                    if (bitmap !== decoded) decoded.recycle()
                     val boxes = if (options.ocrEnabled) ocr.recognize(bitmap) else emptyList()
                     PdfPage(bitmap, boxes)
                 }
@@ -46,13 +58,46 @@ class ExportRunner(
             } else {
                 metas.mapIndexed { index, meta ->
                     val bytes = withContext(Dispatchers.IO) { pages.loadPageBytes(meta.fileName) }
-                    val ext = if (meta.png) "png" else "jpg"
-                    val mime = if (meta.png) "image/png" else "image/jpeg"
-                    withContext(Dispatchers.IO) {
-                        library.add("${safeName(options.fileName)}-${index + 1}", ext, mime, bytes, 1)
+                    if (meta.png) {
+                        withContext(Dispatchers.IO) {
+                            library.add("${safeName(options.fileName)}-${index + 1}", "png", "image/png", bytes, 1)
+                        }
+                    } else {
+                        val body = reencodeJpeg(bytes, options.quality)
+                        withContext(Dispatchers.IO) {
+                            library.add("${safeName(options.fileName)}-${index + 1}", "jpg", "image/jpeg", body, 1)
+                        }
                     }
                 }
             }
+        }
+    }
+
+    /** Shrinks a page bitmap to the quality tier width, or returns it as-is. */
+    private fun downscaleToWidth(source: Bitmap, maxWidth: Int): Bitmap {
+        if (source.width <= maxWidth) return source
+        val scale = maxWidth.toFloat() / source.width
+        return Bitmap.createScaledBitmap(
+            source,
+            maxWidth,
+            (source.height * scale).toInt().coerceAtLeast(1),
+            true,
+        )
+    }
+
+    /** Re-encodes stored JPEG bytes at the chosen quality. Falls back to input. */
+    private fun reencodeJpeg(bytes: ByteArray, quality: Int): ByteArray {
+        return try {
+            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return bytes
+            val out = ByteArrayOutputStream()
+            try {
+                val ok = bitmap.compress(Bitmap.CompressFormat.JPEG, quality.coerceIn(50, 100), out)
+                if (!ok) bytes else out.toByteArray()
+            } finally {
+                bitmap.recycle()
+            }
+        } catch (_: Exception) {
+            bytes
         }
     }
 
