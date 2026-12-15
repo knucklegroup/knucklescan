@@ -59,23 +59,23 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          NOTES=$(printf '%s\n' \
+            'Private, on-device document scanner for Android.' \
+            '' \
+            '- Capture, warp, and enhance pages' \
+            '- Multi-page PDF and JPEG export' \
+            '- OCR, annotations, and semantic search' \
+            '- Self-hosted WebDAV and S3 backup' \
+            '' \
+            'Everything runs on the device. Cloud backup stays off until you point the app at your own server. See planning/ROADMAP.md for the full phase list.' \
+            '' \
+            '## Which APK fits my phone?' \
+            '' \
+            '- **arm64-v8a**: any phone bought after 2019.' \
+            '- **armeabi-v7a**: old 32-bit phones.' \
+            '' \
+            'Unsure? Try arm64 first. Android refuses an APK with the wrong native code, so a failed install harms nothing.')
           gh release create "$GITHUB_REF_NAME" \
             app/build/outputs/apk/release/*.apk \
             --title "$GITHUB_REF_NAME" \
-            --notes-file - <<'EOF'
-Private, on-device document scanner for Android.
-
-- Capture, warp, and enhance pages
-- Multi-page PDF and JPEG export
-- OCR, annotations, and semantic search
-- Self-hosted WebDAV and S3 backup
-
-Everything runs on the device. Cloud backup stays off until you point the app at your own server. See planning/ROADMAP.md for the full phase list.
-
-## Which APK fits my phone?
-
-- **arm64-v8a**: any phone bought after 2019.
-- **armeabi-v7a**: old 32-bit phones.
-
-Unsure? Try arm64 first. Android refuses an APK with the wrong native code, so a failed install harms nothing.
-EOF
+            --notes "$NOTES"
