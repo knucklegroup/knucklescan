@@ -24,6 +24,11 @@ class SettingsStore(context: Context) {
         get() = prefs.getInt(KEY_QUALITY, 85).coerceIn(50, 100)
         set(value) = prefs.edit { putInt(KEY_QUALITY, value.coerceIn(50, 100)) }
 
+    /** Library grid view instead of list rows. */
+    var libraryGrid: Boolean
+        get() = prefs.getBoolean(KEY_GRID, false)
+        set(value) = prefs.edit { putBoolean(KEY_GRID, value) }
+
     /** OCR language codes; English is always present. */
     var ocrLangs: Set<String>
         get() = prefs.getStringSet(KEY_LANGS, setOf("eng"))
@@ -41,5 +46,6 @@ class SettingsStore(context: Context) {
         private const val KEY_OCR = "ocr_enabled"
         private const val KEY_QUALITY = "jpeg_quality"
         private const val KEY_LANGS = "ocr_langs"
+        private const val KEY_GRID = "library_grid"
     }
 }

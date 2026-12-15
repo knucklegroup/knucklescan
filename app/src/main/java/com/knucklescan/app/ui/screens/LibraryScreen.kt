@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -605,7 +606,7 @@ private fun DocCard(
             .clickable(onClick = onOpen)
             .padding(12.dp),
     ) {
-        Icon(FileText, contentDescription = null, modifier = Modifier.height(32.dp))
+        Icon(FileText, contentDescription = null, modifier = Modifier.size(32.dp))
         Spacer(Modifier.height(8.dp))
         Text(doc.name, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
         Text(
@@ -655,7 +656,7 @@ private fun FolderCard(
             .clickable(onClick = onOpen)
             .padding(12.dp),
     ) {
-        Icon(Folder, contentDescription = null, modifier = Modifier.height(72.dp))
+        Icon(Folder, contentDescription = null, modifier = Modifier.size(72.dp))
         Spacer(Modifier.height(8.dp))
         Text(folder.name, style = MaterialTheme.typography.bodyLarge, maxLines = 2)
         Text(

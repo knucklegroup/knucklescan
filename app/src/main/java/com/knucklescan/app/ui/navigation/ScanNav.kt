@@ -222,7 +222,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
     var langError by remember { mutableStateOf<String?>(null) }
     var libraryQuery by remember { mutableStateOf("") }
     var libraryFilter by remember { mutableStateOf(com.knucklescan.app.ui.state.DocFilter.ALL) }
-    var libraryGrid by remember { mutableStateOf(false) }
+    var libraryGrid by remember { mutableStateOf(settingsStore.libraryGrid) }
     var autoArmed by remember { mutableStateOf(true) }
     var trash by remember { mutableStateOf<DocMeta?>(null) }
     var trashSecs by remember { mutableStateOf(10) }
@@ -1299,7 +1299,10 @@ fun ScanNav(modifier: Modifier = Modifier) {
                     grid = libraryGrid,
                     onQueryChange = { libraryQuery = it },
                     onFilterChange = { libraryFilter = it },
-                    onToggleView = { libraryGrid = !libraryGrid },
+                    onToggleView = {
+                        libraryGrid = !libraryGrid
+                        settingsStore.libraryGrid = libraryGrid
+                    },
                     onOpenFolder = { libraryFolderId = it },
                     onNewFolder = { name ->
                         scope.launch(Dispatchers.IO) {
