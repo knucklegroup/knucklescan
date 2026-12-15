@@ -113,7 +113,10 @@ class ScanFlow(
                 val quadPx = quad.denormalized(src.width(), src.height())
                 val color = ColorMode.valueOf(meta.colorMode)
                 val auto = ColorMode.valueOf(meta.autoMode)
-                val page = extractDocument(src, quadPx, meta.rotation, color, auto, maxPixels(color), null)
+                val page = extractDocument(
+                    src, quadPx, meta.rotation, color, auto, maxPixels(color), null,
+                    applyDeskew = meta.deskew,
+                )
                 val encoded = try {
                     if (color == ColorMode.BLACK_AND_WHITE) encodePng(page) else encodeJpeg(page, settings.jpegQuality)
                 } finally {

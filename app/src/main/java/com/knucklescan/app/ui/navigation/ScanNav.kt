@@ -623,6 +623,25 @@ fun ScanNav(modifier: Modifier = Modifier) {
         }
     }
 
+    /** Toggles automatic text-line deskew for one page and re-extracts it. */
+    fun toggleDeskew(id: Long) {
+        val meta = batch.pages.firstOrNull { it.id == id } ?: return
+        val quad = meta.toQuad() ?: fullFrameQuad()
+        if (capturing) return
+        capturing = true
+        scope.launch {
+            try {
+                val updated = flow.reprocess(meta.copy(deskew = !meta.deskew), quad)
+                batch = batch.update(id) { updated }
+                previewRefresh++
+            } catch (e: Exception) {
+                previewNotice = "Deskew failed: ${e.message}"
+            } finally {
+                capturing = false
+            }
+        }
+    }
+
     /** Applies one enhancement to every page in the batch, skipping matches. */
     fun setAllFilters(next: ColorMode) {
         if (capturing || batch.pages.isEmpty()) return
@@ -1169,6 +1188,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
                     croppingId = meta.id
                 },
                 onRotate = { rotatePage(it.id) },
+                onToggleDeskew = { toggleDeskew(it.id) },
                 onFilter = { meta, mode -> setPageFilter(meta.id, mode) },
                 onFilterAll = { setAllFilters(it) },
                 onDelete = { meta ->

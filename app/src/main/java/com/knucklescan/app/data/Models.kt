@@ -17,6 +17,7 @@ data class PageMeta(
     val rotation: Int = 0,
     val quad: List<Double>? = null,
     val png: Boolean = false,
+    val deskew: Boolean = true,
 )
 
 /** Denormalized quad corners back into pixel space. */

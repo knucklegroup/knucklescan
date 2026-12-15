@@ -96,6 +96,7 @@ fun PagePreviewScreen(
     onBack: () -> Unit,
     onAdjust: (PageMeta) -> Unit,
     onRotate: (PageMeta) -> Unit,
+    onToggleDeskew: (PageMeta) -> Unit,
     onFilter: (PageMeta, ColorMode) -> Unit,
     onFilterAll: (ColorMode) -> Unit,
     onDelete: (PageMeta) -> Unit,
@@ -166,6 +167,10 @@ fun PagePreviewScreen(
                         style = MaterialTheme.typography.titleMedium,
                     )
                     if (!annotating && !cleaning && current != null) {
+                        DeskewBadge(
+                            applied = current.meta.deskew,
+                            enabled = !busy,
+                            onClick = { onToggleDeskew(current.meta) },
                         )
                     }
                 }
@@ -650,6 +655,25 @@ private fun HsvSlider(label: String, value: Float, range: ClosedFloatingPointRan
     }
 }
 
+/** Small toggle pill beside the page title: applied shows Undeskew, else Deskew. */
+@Composable
+private fun DeskewBadge(applied: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    Text(
+        text = if (applied) "Undeskew" else "Deskew",
+        style = MaterialTheme.typography.labelSmall,
+        color = if (applied) MaterialTheme.colorScheme.onPrimary
+        else MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier
+            .padding(start = 8.dp)
+            .background(
+                if (applied) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.surfaceVariant,
+                MaterialTheme.shapes.small,
+            )
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+    )
+}
 
 @Composable
 private fun ColorDot(color: Int, selected: Boolean, onClick: () -> Unit) {

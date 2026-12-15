@@ -169,11 +169,12 @@ fun extractDocument(
     autoColorMode: ColorMode,
     maxPixels: Long,
     opticalMeasures: OpticalMeasures? = null,
+    applyDeskew: Boolean = true,
 ): Mat {
     val enhancement = { mat: Mat ->
         enhanceCapturedImage(mat, colorMode, autoColorMode, maxPixels)
     }
-    return extractDocument(inputMat, quad, rotationDegrees, maxPixels, enhancement, opticalMeasures)
+    return extractDocument(inputMat, quad, rotationDegrees, maxPixels, enhancement, opticalMeasures, applyDeskew)
 }
 
 fun extractDocument(
@@ -183,6 +184,7 @@ fun extractDocument(
     maxPixels: Long,
     enhancement: (Mat) -> Mat,
     opticalMeasures: OpticalMeasures? = null,
+    applyDeskew: Boolean = true,
 ): Mat {
     val estimatedDimensions = estimateRealDimensions(
         quad,
@@ -211,9 +213,15 @@ fun extractDocument(
 
     val resized = resizeForMaxPixels(warped, maxPixels.toDouble())
     val enhanced = enhancement(resized)
-    val rotated = rotate(enhanced, rotationDegrees)
+    // Small-angle text-line deskew (sbrunner/deskew approach): levels residual
+    // tilt the perspective warp cannot see. Conservative: weak evidence is a
+    // no-op copy, and the identity check keeps release accounting exact.
+    // A per-page toggle can skip it entirely via applyDeskew.
+    val deskewed = if (applyDeskew) SkewCorrection.correctSkew(enhanced) else enhanced.clone()
+    val rotated = rotate(deskewed, rotationDegrees)
 
     releaseAll(warped, resized, enhanced)
+    if (deskewed !== enhanced) deskewed.release()
 
     return rotated
 }
