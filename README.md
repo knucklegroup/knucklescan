@@ -104,6 +104,12 @@ Phases 1 and 2 are fully shipped. Phase 3 is shipped except PDF chat.
 Phase 4 is still planned. The full per-phase list lives in
 [planning/ROADMAP.md](planning/ROADMAP.md).
 
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for setup and rules and
+[CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) for conduct.
+[docs/](docs) holds notes on architecture and privacy.
+
 ## Credits
 
 - [FairScan](https://github.com/pynicolas/FairScan) for the segmentation, edge detection and filtration pipeline (GPL-3.0, see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md))
