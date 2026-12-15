@@ -35,8 +35,11 @@ import com.knucklescan.app.data.InkStroke
 import com.knucklescan.app.data.LibraryStore
 import com.knucklescan.app.data.PageMeta
 import com.knucklescan.app.data.PageStore
+import com.knucklescan.app.data.Rule
+import com.knucklescan.app.data.RulesStore
 import com.knucklescan.app.data.SettingsStore
 import com.knucklescan.app.data.SignatureStore
+import com.knucklescan.scanner.intel.isReceiptLike
 import com.knucklescan.app.data.toQuad
 import com.knucklescan.app.export.ExportRunner
 import com.knucklescan.app.ocr.TessOcr
@@ -51,6 +54,7 @@ import com.knucklescan.app.ui.screens.ExportScreen
 import com.knucklescan.app.ui.screens.LibraryScreen
 import com.knucklescan.app.ui.screens.PagePreviewScreen
 import com.knucklescan.app.ui.screens.PreviewPage
+import com.knucklescan.app.ui.screens.RulesScreen
 import com.knucklescan.app.ui.screens.PagesScreen
 import com.knucklescan.app.ui.screens.ScannerScreen
 import com.knucklescan.app.ui.screens.SettingsScreen
@@ -103,6 +107,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
     val bgExecutor = remember { Executors.newSingleThreadExecutor() }
 
     val pageStore = remember { PageStore(context) }
+    val rulesStore = remember { RulesStore(context) }
     val signatureStore = remember { SignatureStore(context) }
     var previewNotice by remember { mutableStateOf<String?>(null) }
     val batchStore = remember { BatchStore(pageStore) }
@@ -146,6 +151,8 @@ fun ScanNav(modifier: Modifier = Modifier) {
     var folders by remember { mutableStateOf(emptyList<com.knucklescan.app.data.FolderMeta>()) }
     var libraryFolderId by remember { mutableStateOf<Long?>(null) }
     var libraryNotice by remember { mutableStateOf<String?>(null) }
+    var rules by remember { mutableStateOf(emptyList<Rule>()) }
+    var showRules by remember { mutableStateOf(false) }
     var libraryQuery by remember { mutableStateOf("") }
     var libraryFilter by remember { mutableStateOf(com.knucklescan.app.ui.state.DocFilter.ALL) }
     var libraryGrid by remember { mutableStateOf(false) }
@@ -154,11 +161,38 @@ fun ScanNav(modifier: Modifier = Modifier) {
         scope.launch(Dispatchers.IO) {
             val freshDocs = libraryStore.list()
             val freshFolders = libraryStore.listFolders()
+            val freshRules = rulesStore.list()
             withContext(Dispatchers.Main) {
                 docs = freshDocs
                 folders = freshFolders
+                rules = freshRules
             }
         }
+    }
+
+    /** Runs automation rules over freshly exported documents, on-device. */
+    suspend fun applyRules(exported: List<DocMeta>) = withContext(Dispatchers.IO) {
+        val active = rulesStore.list()
+        if (active.isEmpty()) return@withContext
+        var changed = false
+        for (doc in exported) {
+            val haystack = listOf(doc.name, doc.tags.joinToString(" "), doc.ocrText).joinToString(" ")
+            for (rule in active) {
+                if (rule.receiptsOnly && !isReceiptLike(haystack)) continue
+                if (rule.keyword.isNotBlank() && !haystack.contains(rule.keyword, ignoreCase = true)) {
+                    continue
+                }
+                if (rule.autoTag.isNotBlank() && rule.autoTag !in doc.tags) {
+                    libraryStore.addTags(doc.id, listOf(rule.autoTag))
+                    changed = true
+                }
+                if (rule.folderId != null && doc.folderId != rule.folderId) {
+                    libraryStore.moveDoc(doc.id, rule.folderId)
+                    changed = true
+                }
+            }
+        }
+        if (changed) refreshLibrary()
     }
 
     LaunchedEffect(Unit) {
@@ -510,7 +544,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
 
     // Full-screen steps own the display: no tab bar over crop, preview,
     // export, or settings.
-    val fullscreen = croppingId != null || previewId != null || exporting || showSettings
+    val fullscreen = croppingId != null || previewId != null || exporting || showSettings || showRules
     Scaffold(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.background,
@@ -546,6 +580,33 @@ fun ScanNav(modifier: Modifier = Modifier) {
         val cropping = batch.pages.firstOrNull { it.id == croppingId }
         val previewing = batch.pages.firstOrNull { it.id == previewId }
         when {
+            showRules -> RulesScreen(
+                rules = rules,
+                folders = folders,
+                onAdd = { name, keyword, autoTag, folderId, receiptsOnly ->
+                    scope.launch(Dispatchers.IO) {
+                        rulesStore.add(
+                            Rule(
+                                id = 0,
+                                name = name,
+                                keyword = keyword,
+                                autoTag = autoTag,
+                                folderId = folderId,
+                                receiptsOnly = receiptsOnly,
+                            ),
+                        )
+                        refreshLibrary()
+                    }
+                },
+                onDelete = { id ->
+                    scope.launch(Dispatchers.IO) {
+                        rulesStore.remove(id)
+                        refreshLibrary()
+                    }
+                },
+                onBack = { showRules = false },
+                modifier = screenModifier,
+            )
             showSettings -> SettingsScreen(
                 defaultMode = mode,
                 ocrEnabled = exportOptions.ocrEnabled,
@@ -574,7 +635,8 @@ fun ScanNav(modifier: Modifier = Modifier) {
                     exportError = null
                     scope.launch {
                         try {
-                            exporter.export(batch.pages, exportOptions)
+                            val exported = exporter.export(batch.pages, exportOptions)
+                            applyRules(exported)
                             batch = batch.clear()
                             exporting = false
                             refreshLibrary()
@@ -776,6 +838,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
                     onSplit = { id, spec -> splitDoc(id, spec) },
                     notice = libraryNotice,
                     onNewScan = { tab = Tab.Scan },
+                    onRules = { showRules = true },
                     onSettings = { showSettings = true },
                     modifier = screenModifier,
                 )

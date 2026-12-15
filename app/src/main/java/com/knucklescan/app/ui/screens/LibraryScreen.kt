@@ -103,6 +103,7 @@ fun LibraryScreen(
     onSplit: (Long, String) -> Unit,
     notice: String?,
     onNewScan: () -> Unit,
+    onRules: () -> Unit,
     onSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -136,6 +137,7 @@ fun LibraryScreen(
                 color = MaterialTheme.colorScheme.onBackground,
             )
             Spacer(Modifier.weight(1f))
+            TextButton(onClick = onRules) { Text("Rules") }
             TextButton(onClick = onSettings) { Text("Settings") }
         }
         OutlinedTextField(

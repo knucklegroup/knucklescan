@@ -68,6 +68,11 @@ class LibraryStore(private val context: Context) {
         save(list().map { if (it.id == id) it.copy(tags = clean) else it })
     }
 
+    fun addTags(id: Long, tags: List<String>) {
+        val current = list().firstOrNull { it.id == id } ?: return
+        setTags(id, current.tags + tags)
+    }
+
     @Synchronized
     private fun save(docs: List<DocMeta>) {
         indexFile.writeText(json.encodeToString(ListSerializer(DocMeta.serializer()), docs))
