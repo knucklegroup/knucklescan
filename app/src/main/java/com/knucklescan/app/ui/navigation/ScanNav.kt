@@ -699,9 +699,14 @@ fun ScanNav(modifier: Modifier = Modifier) {
                         strokeCap = android.graphics.Paint.Cap.ROUND
                         strokeWidth = if (stroke.highlight) penW * 7f else penW
                         color = if (stroke.highlight) {
-                            android.graphics.Color.argb(110, 150, 150, 150)
+                            android.graphics.Color.argb(
+                                110,
+                                android.graphics.Color.red(stroke.color),
+                                android.graphics.Color.green(stroke.color),
+                                android.graphics.Color.blue(stroke.color),
+                            )
                         } else {
-                            android.graphics.Color.BLACK
+                            stroke.color
                         }
                     }
                     val path = android.graphics.Path()

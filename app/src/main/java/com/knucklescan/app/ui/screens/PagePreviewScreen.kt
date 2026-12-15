@@ -2,6 +2,7 @@ package com.knucklescan.app.ui.screens
 
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -11,15 +12,21 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import com.knucklescan.app.ui.components.KnuckleDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -33,9 +40,14 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -104,6 +116,11 @@ fun PagePreviewScreen(
     val zoomed = remember { mutableStateMapOf<Long, Boolean>() }
     var annotating by remember { mutableStateOf(false) }
     var inkTool by remember { mutableStateOf(InkTool.PEN) }
+    var penColor by remember { mutableStateOf(InkPalette[0]) }
+    var markColor by remember { mutableStateOf(InkPalette[4]) }
+    var customColor by remember { mutableStateOf(0xFF9C27B0.toInt()) }
+    var showCustom by remember { mutableStateOf(false) }
+    val inkColor = if (inkTool == InkTool.HIGHLIGHT) markColor else penColor
     var showSign by remember { mutableStateOf(false) }
     var pendingSig by remember { mutableStateOf<List<List<InkPoint>>?>(null) }
     var strokes by remember(current?.meta?.id) { mutableStateOf(listOf<InkStroke>()) }
@@ -152,6 +169,7 @@ fun PagePreviewScreen(
                 AnnotateCanvas(
                     meta = item.meta,
                     tool = inkTool,
+                    color = inkColor,
                     strokes = strokes,
                     loadBitmap = loadBitmap,
                     onStroke = { strokes = strokes + it },
@@ -167,6 +185,26 @@ fun PagePreviewScreen(
             }
         }
         if (annotating) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                InkPalette.forEach { swatch ->
+                    ColorDot(
+                        color = swatch,
+                        selected = swatch == inkColor,
+                        onClick = {
+                            if (inkTool == InkTool.HIGHLIGHT) markColor = swatch else penColor = swatch
+                        },
+                    )
+                }
+                ColorDot(
+                    color = customColor,
+                    selected = inkColor !in InkPalette,
+                    onClick = { showCustom = true },
+                )
+            }
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
@@ -207,6 +245,38 @@ fun PagePreviewScreen(
                     showSign = false
                 },
             )
+        }
+        if (annotating && showCustom) {
+            val startHsv = remember(customColor) {
+                FloatArray(3).also { android.graphics.Color.colorToHSV(customColor, it) }
+            }
+            var hue by remember(customColor) { mutableStateOf(startHsv[0]) }
+            var sat by remember(customColor) { mutableStateOf(startHsv[1]) }
+            var valV by remember(customColor) { mutableStateOf(startHsv[2]) }
+            val picked = android.graphics.Color.HSVToColor(floatArrayOf(hue, sat, valV))
+            KnuckleDialog(
+                onDismiss = { showCustom = false },
+                title = "Custom color",
+                confirmText = "Use",
+                onConfirm = {
+                    customColor = picked
+                    if (inkTool == InkTool.HIGHLIGHT) markColor = picked else penColor = picked
+                    showCustom = false
+                },
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    HueWheel(
+                        hue = hue,
+                        preview = Color(picked),
+                        onHue = { hue = it },
+                    )
+                    HsvSlider("Saturation", sat, 0f..1f) { sat = it }
+                    HsvSlider("Brightness", valV, 0f..1f) { valV = it }
+                }
+            }
         }
         if (!annotating) Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
             Text(
@@ -374,5 +444,104 @@ private fun ZoomablePageImage(
                 color = Color.White,
             )
         }
+    }
+}
+
+/** Ink palette: black plus four colors, shared by pen and highlighter. */
+private val InkPalette = listOf(
+    0xFF000000.toInt(),
+    0xFFD32F2F.toInt(),
+    0xFF1565C0.toInt(),
+    0xFF2E7D32.toInt(),
+    0xFFF9A825.toInt(),
+)
+
+/** Hue wheel: drag or tap the ring to pick a hue, preview in the middle. */
+@Composable
+private fun HueWheel(hue: Float, preview: Color, onHue: (Float) -> Unit) {
+    val sweep = remember {
+        Brush.sweepGradient((0..24).map { Color.hsv(it * 15f, 1f, 1f) })
+    }
+    BoxWithConstraints(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier.size(208.dp),
+    ) {
+        val side = constraints.maxWidth.toFloat()
+        Canvas(
+            Modifier
+                .fillMaxSize()
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        fun pick(pos: Offset) {
+                            val dx = pos.x - side / 2f
+                            val dy = pos.y - side / 2f
+                            if (dx * dx + dy * dy < 1f) return
+                            var h = Math.toDegrees(atan2(dy, dx).toDouble()).toFloat()
+                            if (h < 0f) h += 360f
+                            onHue(h)
+                        }
+                        pick(down.position)
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val pressed = event.changes.firstOrNull { it.pressed } ?: break
+                            pick(pressed.position)
+                            event.changes.forEach { it.consume() }
+                        }
+                    }
+                },
+        ) {
+            val radius = size.minDimension / 2f
+            val ringWidth = radius * 0.32f
+            drawCircle(sweep, radius = radius - ringWidth / 2f, style = Stroke(width = ringWidth))
+            drawCircle(preview, radius = radius - ringWidth)
+            val knobAngle = Math.toRadians(hue.toDouble())
+            val knobRadius = radius - ringWidth / 2f
+            val knob = Offset(
+                center.x + cos(knobAngle).toFloat() * knobRadius,
+                center.y + sin(knobAngle).toFloat() * knobRadius,
+            )
+            drawCircle(Color.White, radius = ringWidth * 0.32f, center = knob)
+            drawCircle(
+                Color.hsv(hue, 1f, 1f),
+                radius = ringWidth * 0.2f,
+                center = knob,
+                style = Stroke(width = 3f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun HsvSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit) {
+    Column {
+        Text(
+            "$label ${value.toInt()}",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Slider(value = value, onValueChange = onChange, valueRange = range)
+    }
+}
+
+
+@Composable
+private fun ColorDot(color: Int, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier.size(40.dp).clickable(onClick = onClick),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(24.dp)
+                .background(Color(color), CircleShape)
+                .then(
+                    if (selected) {
+                        Modifier.border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)
+                    } else {
+                        Modifier
+                    },
+                ),
+        )
     }
 }

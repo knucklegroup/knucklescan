@@ -41,10 +41,16 @@ fun highlightWidth(pageWidth: Int): Float = penWidth(pageWidth) * 7f
 fun AnnotateCanvas(
     meta: PageMeta,
     tool: InkTool,
+    color: Int,
     strokes: List<InkStroke>,
     loadBitmap: suspend (PageMeta) -> Bitmap?,
     onStroke: (InkStroke) -> Unit,
     modifier: Modifier = Modifier,
+    zoomEnabled: Boolean = false,
+    alphaScale: Float = 1f,
+    solidInk: Boolean = false,
+    picking: Boolean = false,
+    onPickColor: ((Int) -> Unit)? = null,
 ) {
     var bitmap by remember(meta.id) { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(meta) {
@@ -68,65 +74,147 @@ fun AnnotateCanvas(
         val drawH = image.height * fit
         val originX = (boxW - drawW) / 2f
         val originY = (boxH - drawH) / 2f
+        var zoom by remember(meta.id) { mutableStateOf(1f) }
+        var pan by remember(meta.id) { mutableStateOf(Offset.Zero) }
+        val centerX = boxW / 2f
+        val centerY = boxH / 2f
 
-        fun toBitmap(pos: Offset): InkPoint = InkPoint(
-            x = ((pos.x - originX) / fit).coerceIn(0f, image.width.toFloat()),
-            y = ((pos.y - originY) / fit).coerceIn(0f, image.height.toFloat()),
+        fun clampPan(p: Offset, z: Float): Offset {
+            if (z <= 1f) return Offset.Zero
+            val maxX = (boxW * z - boxW) / 2f
+            val maxY = (boxH * z - boxH) / 2f
+            return Offset(p.x.coerceIn(-maxX, maxX), p.y.coerceIn(-maxY, maxY))
+        }
+
+        fun toScreen(px: Float, py: Float): Offset = Offset(
+            centerX + (originX + px * fit - centerX) * zoom + pan.x,
+            centerY + (originY + py * fit - centerY) * zoom + pan.y,
         )
 
-        fun drawInk(pts: List<InkPoint>, highlight: Boolean, draw: androidx.compose.ui.graphics.drawscope.DrawScope) {
-            if (pts.size < 2) return
-            val path = Path()
-            val first = pts[0]
-            path.moveTo(originX + first.x * fit, originY + first.y * fit)
-            for (i in 1 until pts.size) {
-                path.lineTo(originX + pts[i].x * fit, originY + pts[i].y * fit)
-            }
+        fun toBitmap(pos: Offset): InkPoint = InkPoint(
+            x = (((pos.x - pan.x - centerX) / zoom + centerX - originX) / fit)
+                .coerceIn(0f, image.width.toFloat()),
+            y = (((pos.y - pan.y - centerY) / zoom + centerY - originY) / fit)
+                .coerceIn(0f, image.height.toFloat()),
+        )
+
+        fun drawInk(pts: List<InkPoint>, highlight: Boolean, ink: Int, draw: androidx.compose.ui.graphics.drawscope.DrawScope) {
+            if (pts.isEmpty()) return
+            val paint = Color(ink)
+            val baseWidth = (if (highlight) highlightWidth(image.width) else penWidth(image.width)) * fit * zoom
             with(draw) {
+                if (pts.size == 1) {
+                    val p = toScreen(pts[0].x, pts[0].y)
+                    drawCircle(
+                        paint.copy(alpha = if (highlight && !solidInk) 0.45f * alphaScale else alphaScale),
+                        radius = (baseWidth / 2f).coerceAtLeast(2f),
+                        center = p,
+                    )
+                    return
+                }
+                val path = Path()
+                val first = toScreen(pts[0].x, pts[0].y)
+                path.moveTo(first.x, first.y)
+                for (i in 1 until pts.size) {
+                    val p = toScreen(pts[i].x, pts[i].y)
+                    path.lineTo(p.x, p.y)
+                }
                 if (highlight) {
                     drawPath(
                         path,
-                        Color.Gray.copy(alpha = 0.45f),
-                        style = Stroke(width = highlightWidth(image.width) * fit),
+                        paint.copy(alpha = if (solidInk) alphaScale else 0.45f * alphaScale),
+                        style = Stroke(width = baseWidth),
                     )
                 } else {
                     drawPath(
                         path,
-                        Color.Black,
-                        style = Stroke(width = penWidth(image.width) * fit),
+                        paint.copy(alpha = alphaScale),
+                        style = Stroke(width = baseWidth),
                     )
                 }
             }
         }
 
         Canvas(
-            Modifier.fillMaxSize().pointerInput(meta.id, tool) {
+            Modifier.fillMaxSize().pointerInput(meta.id, tool, color, zoomEnabled, picking) {
                 awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    val pts = mutableListOf(toBitmap(down.position))
+                    val first = awaitFirstDown(requireUnconsumed = false)
+                    if (picking) {
+                        val sample = toBitmap(first.position)
+                        val px = sample.x.toInt().coerceIn(0, image.width - 1)
+                        val py = sample.y.toInt().coerceIn(0, image.height - 1)
+                        onPickColor?.invoke(image.getPixel(px, py))
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            if (event.changes.none { it.pressed }) break
+                            event.changes.forEach { it.consume() }
+                        }
+                        live = null
+                    } else {
+                    val pts = mutableListOf(toBitmap(first.position))
                     live = pts.toList()
+                    var drawing = true
+                    var lastCentroid = first.position
+                    var lastDist = 0f
                     while (true) {
                         val event = awaitPointerEvent()
-                        val pressed = event.changes.firstOrNull { it.pressed }
-                        if (pressed == null) break
-                        pts.add(toBitmap(pressed.position))
-                        live = pts.toList()
-                        event.changes.forEach { it.consume() }
+                        val pressed = event.changes.filter { it.pressed }
+                        if (pressed.isEmpty()) break
+                        if (zoomEnabled && pressed.size >= 2) {
+                            if (drawing) {
+                                drawing = false
+                                pts.clear()
+                                live = null
+                            }
+                            val centroid = pressed.fold(Offset.Zero) { acc, change ->
+                                acc + change.position
+                            } / pressed.size.toFloat()
+                            val dist = (pressed[0].position - pressed[1].position).getDistance()
+                            if (lastDist > 0f && dist > 0f) {
+                                val next = (zoom * dist / lastDist).coerceIn(1f, 4f)
+                                pan = clampPan(pan + (centroid - lastCentroid), next)
+                                zoom = next
+                                if (next <= 1f) pan = Offset.Zero
+                            }
+                            lastCentroid = centroid
+                            lastDist = dist
+                            event.changes.forEach { it.consume() }
+                        } else {
+                            if (!drawing) {
+                                drawing = true
+                                pts.add(toBitmap(pressed[0].position))
+                                live = pts.toList()
+                            } else {
+                                val change = pressed[0]
+                                pts.add(toBitmap(change.position))
+                                live = pts.toList()
+                            }
+                            event.changes.forEach { it.consume() }
+                            lastDist = 0f
+                        }
                     }
                     live = null
-                    if (pts.size >= 2) {
-                        onStroke(InkStroke(pts.toList(), tool == InkTool.HIGHLIGHT))
+                    if (drawing && pts.isNotEmpty()) {
+                        onStroke(InkStroke(pts.toList(), tool == InkTool.HIGHLIGHT, color))
+                    }
                     }
                 }
             },
         ) {
+            val scaledW = drawW * zoom
+            val scaledH = drawH * zoom
+            val imageCx = originX + drawW / 2f
+            val imageCy = originY + drawH / 2f
             drawImage(
                 image = image.asImageBitmap(),
-                dstOffset = IntOffset(originX.toInt(), originY.toInt()),
-                dstSize = IntSize(drawW.toInt(), drawH.toInt()),
+                dstOffset = IntOffset(
+                    (centerX + (imageCx - centerX) * zoom + pan.x - scaledW / 2f).toInt(),
+                    (centerY + (imageCy - centerY) * zoom + pan.y - scaledH / 2f).toInt(),
+                ),
+                dstSize = IntSize(scaledW.toInt(), scaledH.toInt()),
             )
-            strokes.forEach { drawInk(it.points, it.highlight, this) }
-            live?.let { drawInk(it, tool == InkTool.HIGHLIGHT, this) }
+            strokes.forEach { drawInk(it.points, it.highlight, it.color, this) }
+            live?.let { drawInk(it, tool == InkTool.HIGHLIGHT, color, this) }
         }
     }
 }
