@@ -293,9 +293,9 @@ fun LibraryScreen(
                     onClick = { onOpen(doc) },
                 )
             }
-            if (visibleDocs.isNotEmpty()) {
-                item(span = { GridItemSpan(maxLineSpan) }) { Divider() }
-            }
+        }
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Text("Files", style = MaterialTheme.typography.titleMedium)
         }
         DocsSection(
             grid = grid,
@@ -650,7 +650,6 @@ private fun DocRow(
             }
         }
     }
-    Divider(color = MaterialTheme.colorScheme.outline)
 }
 
 @Composable
