@@ -21,6 +21,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -125,6 +129,27 @@ fun ExportScreen(
                 },
                 onSelect = { onChange(options.copy(quality = it)) },
             )
+            if (options.format == ExportFormat.PDF) {
+                var reveal by remember { mutableStateOf(false) }
+                Text("Password (optional)", style = MaterialTheme.typography.labelMedium)
+                OutlinedTextField(
+                    value = options.password,
+                    onValueChange = { onChange(options.copy(password = it.take(64))) },
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.medium,
+                    visualTransformation = if (reveal) {
+                        androidx.compose.ui.text.input.VisualTransformation.None
+                    } else {
+                        androidx.compose.ui.text.input.PasswordVisualTransformation()
+                    },
+                    trailingIcon = {
+                        androidx.compose.material3.TextButton(onClick = { reveal = !reveal }) {
+                            Text(if (reveal) "Hide" else "Show")
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
             Text("Options", style = MaterialTheme.typography.labelMedium)
             Row(
                 verticalAlignment = Alignment.CenterVertically,

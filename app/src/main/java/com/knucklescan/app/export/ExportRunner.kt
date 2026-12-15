@@ -10,6 +10,7 @@ import com.knucklescan.app.data.PageMeta
 import com.knucklescan.app.data.PageStore
 import com.knucklescan.app.ocr.TessOcr
 import com.knucklescan.app.pdf.PdfExporter
+import com.knucklescan.app.pdf.PdfLock
 import com.knucklescan.app.pdf.PdfPage
 import com.knucklescan.app.ui.state.ExportFormat
 import com.knucklescan.app.ui.state.ExportOptions
@@ -106,7 +107,8 @@ class ExportRunner(
         require(pages.isNotEmpty()) { "No pages to export" }
         val named = options.copy(fileName = fileName.ifBlank { options.fileName })
         try {
-            val pdf = PdfExporter.export(pages, named.ocrEnabled)
+            val raw = PdfExporter.export(pages, named.ocrEnabled)
+            val pdf = PdfLock.encrypt(raw, named.password)
             val text = pages.flatMap { it.boxes }.joinToString(" ") { it.text }
             val entry = withContext(Dispatchers.IO) {
                 library.add(safeName(named.fileName), "pdf", "application/pdf", pdf, pages.size, text)

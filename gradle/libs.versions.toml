@@ -11,6 +11,7 @@ camerax = "1.6.2"
 litert = "1.4.1"
 opencvAndroid = "4.12.0"
 tesseract = "4.9.0"
+pdfbox = "2.0.27.0"
 junit = "4.13.2"
 assertj = "3.27.7"
 opencvJava = "4.9.0-0"
@@ -36,6 +37,7 @@ litert = { group = "com.google.ai.edge.litert", name = "litert", version.ref = "
 litert-support = { group = "com.google.ai.edge.litert", name = "litert-support", version.ref = "litert" }
 opencv-android = { group = "org.opencv", name = "opencv", version.ref = "opencvAndroid" }
 tesseract = { group = "cz.adaptech.tesseract4android", name = "tesseract4android-openmp", version.ref = "tesseract" }
+pdfbox = { group = "com.tom-roush", name = "pdfbox-android", version.ref = "pdfbox" }
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinSerialization" }
 
 [plugins]

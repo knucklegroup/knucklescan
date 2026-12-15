@@ -68,4 +68,6 @@ data class ExportOptions(
     val ocrEnabled: Boolean = true,
     /** JPEG quality 50..100; also tiers PDF page resolution. */
     val quality: Int = 85,
+    /** Blank means no password; otherwise the PDF asks for it on open. */
+    val password: String = "",
 )

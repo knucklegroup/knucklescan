@@ -126,6 +126,7 @@ dependencies {
     implementation(libs.opencv.android)
     implementation(libs.tesseract)
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.pdfbox)
 
     testImplementation(libs.junit)
     testImplementation(libs.assertj)
