@@ -1,0 +1,98 @@
+package com.knucklescan.scanner.intel
+
+/** Heuristic document intelligence over OCR text. Fully on-device, no models. */
+
+/** A plausible receipt/vendor extraction from raw OCR words. */
+data class ReceiptInfo(
+    val vendor: String?,
+    val total: String?,
+    val date: String?,
+)
+
+/** True when the text looks like a receipt or invoice. */
+fun isReceiptLike(text: String): Boolean {
+    val lower = text.lowercase()
+    val keywords = listOf("total", "amount due", "balance", "invoice", "receipt", "change", "cash", "visa", "mastercard")
+    if (keywords.any { it in lower }) return true
+    return currencyAmounts(text).isNotEmpty() && dateLike(text) != null
+}
+
+/** Extracts vendor (first strong line), total, and date from OCR text. */
+fun parseReceipt(text: String): ReceiptInfo {
+    val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+    val vendor = lines.firstOrNull { it.length in 3..48 && it.any(Char::isLetter) }
+    val total = totalAmount(text) ?: currencyAmounts(text).lastOrNull()
+    return ReceiptInfo(vendor = vendor, total = total, date = dateLike(text))
+}
+
+private val TOTAL_LABEL = Regex(
+    """(?i)(?:grand\s+total|amount\s+due|balance\s+due|total)\s*[:\-]?\s*\$?\s*([\d,]+\.\d{2})""",
+)
+
+private val MONEY = Regex("""\$?\s*([\d,]+\.\d{2})""")
+
+private val DATE = Regex("""\b(\d{1,2}[/\-.]\d{1,2}[/\-.]\d{2,4})\b""")
+
+private fun totalAmount(text: String): String? =
+    TOTAL_LABEL.find(text)?.groupValues?.getOrNull(1)
+
+private fun currencyAmounts(text: String): List<String> =
+    MONEY.findAll(text).map { it.groupValues[1] }.toList()
+
+private fun dateLike(text: String): String? =
+    DATE.find(text)?.groupValues?.getOrNull(1)
+
+/**
+ * Suggests a file name from OCR text: first letter-bearing line, cleaned,
+ * plus the date stamp. Falls back to "scan-<date>".
+ */
+fun suggestName(ocrText: String, dateStamp: String): String {
+    val line = ocrText.lines()
+        .map { it.trim() }
+        .firstOrNull { it.length >= 3 && it.count(Char::isLetter) >= 3 }
+        ?.take(48) ?: return "scan-$dateStamp"
+    val clean = line.replace(Regex("[^A-Za-z0-9 ]+"), " ")
+        .trim().replace(Regex("\\s+"), "-").trim('-')
+        .take(40)
+    return if (clean.length >= 3) "$clean-$dateStamp" else "scan-$dateStamp"
+}
+
+/** One word-level change between two documents. */
+sealed interface WordChange {
+    data class Same(val word: String) : WordChange
+    data class Added(val word: String) : WordChange
+    data class Removed(val word: String) : WordChange
+}
+
+/**
+ * Word diff via longest-common-subsequence. Capped inputs keep it phone-fast;
+ * oversized texts degrade to a whole-text replace.
+ */
+fun diffWords(before: String, after: String, cap: Int = 4000): List<WordChange> {
+    val a = before.split(Regex("\\s+")).filter { it.isNotEmpty() }
+    val b = after.split(Regex("\\s+")).filter { it.isNotEmpty() }
+    if (a.size > cap || b.size > cap) {
+        return a.map { WordChange.Removed(it) } + b.map { WordChange.Added(it) }
+    }
+    val n = a.size
+    val m = b.size
+    val lcs = Array(n + 1) { IntArray(m + 1) }
+    for (i in n - 1 downTo 0) {
+        for (j in m - 1 downTo 0) {
+            lcs[i][j] = if (a[i] == b[j]) lcs[i + 1][j + 1] + 1 else maxOf(lcs[i + 1][j], lcs[i][j + 1])
+        }
+    }
+    val out = mutableListOf<WordChange>()
+    var i = 0
+    var j = 0
+    while (i < n && j < m) {
+        when {
+            a[i] == b[j] -> { out.add(WordChange.Same(a[i])); i++; j++ }
+            lcs[i + 1][j] >= lcs[i][j + 1] -> { out.add(WordChange.Removed(a[i])); i++ }
+            else -> { out.add(WordChange.Added(b[j])); j++ }
+        }
+    }
+    while (i < n) out.add(WordChange.Removed(a[i++]))
+    while (j < m) out.add(WordChange.Added(b[j++]))
+    return out
+}
