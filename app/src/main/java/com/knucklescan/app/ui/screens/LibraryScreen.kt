@@ -655,9 +655,9 @@ private fun FolderCard(
             .clickable(onClick = onOpen)
             .padding(12.dp),
     ) {
-        Icon(Folder, contentDescription = null, modifier = Modifier.height(40.dp))
+        Icon(Folder, contentDescription = null, modifier = Modifier.height(72.dp))
         Spacer(Modifier.height(8.dp))
-        Text(folder.name, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
+        Text(folder.name, style = MaterialTheme.typography.bodyLarge, maxLines = 2)
         Text(
             "$count items",
             style = MaterialTheme.typography.labelMedium,
