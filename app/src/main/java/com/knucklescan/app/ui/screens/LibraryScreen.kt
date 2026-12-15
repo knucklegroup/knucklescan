@@ -45,6 +45,7 @@ import com.knucklescan.app.ui.components.PrimaryButton
 import com.knucklescan.app.ui.components.RowIconButton
 import com.knucklescan.app.ui.icons.Delete
 import com.knucklescan.app.ui.icons.FileText
+import com.knucklescan.app.ui.icons.Compare
 import com.knucklescan.app.ui.icons.Folder
 import com.knucklescan.app.ui.icons.Grid
 import com.knucklescan.app.ui.icons.List
@@ -101,6 +102,7 @@ fun LibraryScreen(
     onSetTags: (Long, List<String>) -> Unit,
     onMergeFolder: (Long) -> Unit,
     onSplit: (Long, String) -> Unit,
+    onCompare: (Long, Long) -> Unit,
     notice: String?,
     onNewScan: () -> Unit,
     onRules: () -> Unit,
@@ -112,6 +114,7 @@ fun LibraryScreen(
     var moveDocId by remember { mutableStateOf<Long?>(null) }
     var tagDocId by remember { mutableStateOf<Long?>(null) }
     var splitDocId by remember { mutableStateOf<Long?>(null) }
+    var compareSource by remember { mutableStateOf<Long?>(null) }
 
     val folderName = folders.firstOrNull { it.id == currentFolderId }?.name
     val visibleDocs = docs.filter { doc ->
@@ -230,6 +233,7 @@ fun LibraryScreen(
                         onMove = { moveDocId = doc.id },
                         onEditTags = { tagDocId = doc.id },
                         onSplit = if (doc.isPdf) ({ splitDocId = doc.id }) else null,
+                        onCompare = if (doc.ocrText.isNotBlank()) ({ compareSource = doc.id }) else null,
                     )
                 }
             }
@@ -245,6 +249,9 @@ fun LibraryScreen(
                             RowIconButton(Tag, "Edit tags", { tagDocId = doc.id })
                             if (doc.isPdf) {
                                 RowIconButton(Split, "Split pages out", { splitDocId = doc.id })
+                            }
+                            if (doc.ocrText.isNotBlank()) {
+                                RowIconButton(Compare, "Compare with another", { compareSource = doc.id })
                             }
                             RowIconButton(Next, "Open document", { onOpen(doc) })
                         },
@@ -289,6 +296,39 @@ fun LibraryScreen(
                 placeholder = { Text("receipt, 2026, work") },
                 singleLine = true,
             )
+        }
+    }
+
+    val comparing = docs.firstOrNull { it.id == compareSource }
+    if (comparing != null) {
+        val candidates = docs.filter { it.id != comparing.id && it.ocrText.isNotBlank() }
+        var target by remember(comparing) {
+            mutableStateOf(candidates.firstOrNull()?.id)
+        }
+        KnuckleDialog(
+            onDismiss = { compareSource = null },
+            title = "Compare with…",
+            confirmText = "Compare",
+            onConfirm = {
+                val picked = target
+                if (picked != null) onCompare(comparing.id, picked)
+                compareSource = null
+            },
+        ) {
+            LazyColumn {
+                if (candidates.isEmpty()) {
+                    item {
+                        Text("No other searchable documents yet.")
+                    }
+                }
+                items(candidates, key = { it.id }) { candidate ->
+                    FolderChoice(
+                        label = candidate.name,
+                        selected = target == candidate.id,
+                        onClick = { target = candidate.id },
+                    )
+                }
+            }
         }
     }
 
@@ -381,6 +421,7 @@ private fun DocCard(
     onMove: () -> Unit,
     onEditTags: () -> Unit,
     onSplit: (() -> Unit)?,
+    onCompare: (() -> Unit)?,
 ) {
     Column(
         modifier = Modifier
@@ -404,6 +445,9 @@ private fun DocCard(
             RowIconButton(Tag, "Edit tags", onEditTags)
             if (onSplit != null) {
                 RowIconButton(Split, "Split pages out", onSplit)
+            }
+            if (onCompare != null) {
+                RowIconButton(Compare, "Compare with another", onCompare)
             }
             RowIconButton(Folder, "Move to folder", onMove)
             RowIconButton(Delete, "Delete document", onDelete)

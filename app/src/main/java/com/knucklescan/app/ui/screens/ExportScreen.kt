@@ -20,6 +20,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,6 +50,8 @@ fun ExportScreen(
     pageCount: Int,
     saving: Boolean,
     error: String?,
+    suggestion: String?,
+    onUseSuggestion: () -> Unit,
     onChange: (ExportOptions) -> Unit,
     onSave: () -> Unit,
     onCancel: () -> Unit,
@@ -104,6 +107,11 @@ fun ExportScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text("File name", style = MaterialTheme.typography.labelMedium)
+            if (suggestion != null && suggestion != options.fileName) {
+                TextButton(onClick = onUseSuggestion) {
+                    Text("Use suggestion: $suggestion")
+                }
+            }
             OutlinedTextField(
                 value = options.fileName,
                 onValueChange = { onChange(options.copy(fileName = it)) },

@@ -260,6 +260,14 @@ val Merge: ImageVector by lazy {
     }
 }
 
+/** Two pages side by side: compare. */
+val Compare: ImageVector by lazy {
+    filledIcon("Compare") {
+        rect(3f, 5f, 11f, 19f)
+        rect(13f, 5f, 21f, 19f)
+    }
+}
+
 /** One page dividing in two: split. */
 val Split: ImageVector by lazy {
     filledIcon("Split") {

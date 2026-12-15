@@ -53,8 +53,11 @@ import com.knucklescan.app.ui.screens.CropScreen
 import com.knucklescan.app.ui.screens.ExportScreen
 import com.knucklescan.app.ui.screens.LibraryScreen
 import com.knucklescan.app.ui.screens.PagePreviewScreen
+import com.knucklescan.app.ui.screens.DiffScreen
 import com.knucklescan.app.ui.screens.PreviewPage
 import com.knucklescan.app.ui.screens.RulesScreen
+import com.knucklescan.scanner.intel.diffWords
+import com.knucklescan.scanner.intel.suggestName
 import com.knucklescan.app.ui.screens.PagesScreen
 import com.knucklescan.app.ui.screens.ScannerScreen
 import com.knucklescan.app.ui.screens.SettingsScreen
@@ -153,6 +156,8 @@ fun ScanNav(modifier: Modifier = Modifier) {
     var libraryNotice by remember { mutableStateOf<String?>(null) }
     var rules by remember { mutableStateOf(emptyList<Rule>()) }
     var showRules by remember { mutableStateOf(false) }
+    var diffIds by remember { mutableStateOf<Pair<Long, Long>?>(null) }
+    var nameSuggestion by remember { mutableStateOf<String?>(null) }
     var libraryQuery by remember { mutableStateOf("") }
     var libraryFilter by remember { mutableStateOf(com.knucklescan.app.ui.state.DocFilter.ALL) }
     var libraryGrid by remember { mutableStateOf(false) }
@@ -209,6 +214,30 @@ fun ScanNav(modifier: Modifier = Modifier) {
     // Persist the batch on every change so pages survive process death.
     LaunchedEffect(batch.pages) {
         batchStore.save(batch.pages)
+    }
+
+    // Suggests a file name from the first page's OCR when exporting opens.
+    LaunchedEffect(exporting) {
+        if (!exporting) {
+            nameSuggestion = null
+            return@LaunchedEffect
+        }
+        nameSuggestion = withContext(Dispatchers.IO) {
+            try {
+                val first = batch.pages.firstOrNull() ?: return@withContext null
+                val bytes = pageStore.loadPageBytes(first.fileName)
+                val bitmap = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                    ?: return@withContext null
+                val words = tessOcr.recognize(bitmap)
+                bitmap.recycle()
+                val stamp = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.getDefault())
+                    .format(java.util.Date())
+                suggestName(words.joinToString(" ") { it.text }, stamp)
+                    .takeIf { it != "scan-$stamp" }
+            } catch (_: Exception) {
+                null
+            }
+        }
     }
 
     LaunchedEffect(tab) {
@@ -544,7 +573,8 @@ fun ScanNav(modifier: Modifier = Modifier) {
 
     // Full-screen steps own the display: no tab bar over crop, preview,
     // export, or settings.
-    val fullscreen = croppingId != null || previewId != null || exporting || showSettings || showRules
+    val fullscreen = croppingId != null || previewId != null || exporting || showSettings || showRules ||
+        diffIds != null
     Scaffold(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.background,
@@ -580,6 +610,23 @@ fun ScanNav(modifier: Modifier = Modifier) {
         val cropping = batch.pages.firstOrNull { it.id == croppingId }
         val previewing = batch.pages.firstOrNull { it.id == previewId }
         when {
+            diffIds != null -> {
+                val pair = diffIds
+                val a = docs.firstOrNull { it.id == pair?.first }
+                val b = docs.firstOrNull { it.id == pair?.second }
+                if (a != null && b != null) {
+                    val changes = remember(a.id, b.id) { diffWords(a.ocrText, b.ocrText) }
+                    DiffScreen(
+                        aName = a.name,
+                        bName = b.name,
+                        changes = changes,
+                        onBack = { diffIds = null },
+                        modifier = screenModifier,
+                    )
+                } else {
+                    LaunchedEffect(Unit) { diffIds = null }
+                }
+            }
             showRules -> RulesScreen(
                 rules = rules,
                 folders = folders,
@@ -628,6 +675,10 @@ fun ScanNav(modifier: Modifier = Modifier) {
                 pageCount = batch.count,
                 saving = saving,
                 error = exportError,
+                suggestion = nameSuggestion,
+                onUseSuggestion = {
+                    nameSuggestion?.let { exportOptions = exportOptions.copy(fileName = it) }
+                },
                 onChange = { exportOptions = it },
                 onSave = {
                     if (saving) return@ExportScreen
@@ -836,6 +887,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
                     },
                     onMergeFolder = { mergeFolder(it) },
                     onSplit = { id, spec -> splitDoc(id, spec) },
+                    onCompare = { a, b -> diffIds = a to b },
                     notice = libraryNotice,
                     onNewScan = { tab = Tab.Scan },
                     onRules = { showRules = true },
