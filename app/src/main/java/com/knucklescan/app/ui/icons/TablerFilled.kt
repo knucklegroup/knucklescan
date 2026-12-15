@@ -218,6 +218,18 @@ val Rotate: ImageVector by lazy {
     }
 }
 
+/** Sliders for the filter cycle: three tracks with square thumbs. */
+val Adjustments: ImageVector by lazy {
+    filledIcon("Adjustments") {
+        rect(3f, 5f, 21f, 7f)
+        rect(3f, 11f, 21f, 13f)
+        rect(3f, 17f, 21f, 19f)
+        rect(8f, 4f, 12f, 8f)
+        rect(13f, 10f, 17f, 14f)
+        rect(6f, 16f, 10f, 20f)
+    }
+}
+
 /** Forward chevron. */
 val Next: ImageVector by lazy {
     filledIcon("Next") {

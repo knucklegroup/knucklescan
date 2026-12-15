@@ -10,6 +10,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,10 +23,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
-import com.knucklescan.app.ui.components.OutlineButton
-import com.knucklescan.app.ui.components.PrimaryButton
 import com.knucklescan.app.ui.components.RowIconButton
+import com.knucklescan.app.ui.icons.Adjustments
 import com.knucklescan.app.ui.icons.Close
+import com.knucklescan.app.ui.icons.Crop
+import com.knucklescan.app.ui.icons.Delete
+import com.knucklescan.app.ui.icons.Rotate
 
 // Page preview: the processed page large, with its mode and crop state.
 // From here the user adjusts the crop, deletes the page, or goes back
@@ -76,20 +82,31 @@ fun PagePreviewScreen(
                 )
             }
         }
+        // Current mode stays visible in the header meta line above.
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            OutlineButton("Rotate", onRotate, Modifier.weight(1f))
-            OutlineButton(filterLabel, onFilter, Modifier.weight(1f))
-        }
-        Row(
-            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
-        ) {
-            OutlineButton("Delete", onDelete)
-            PrimaryButton(if (busy) "Working…" else "Adjust", onAdjust)
+            IconButton(onClick = onDelete) {
+                Icon(Delete, contentDescription = "Delete page")
+            }
+            IconButton(onClick = onRotate) {
+                Icon(Rotate, contentDescription = "Rotate 90 degrees")
+            }
+            IconButton(onClick = onFilter, enabled = !busy) {
+                Icon(Adjustments, contentDescription = "Filter, currently $filterLabel")
+            }
+            FilledIconButton(
+                onClick = onAdjust,
+                enabled = !busy,
+                colors = IconButtonDefaults.filledIconButtonColors(
+                    containerColor = MaterialTheme.colorScheme.onBackground,
+                    contentColor = MaterialTheme.colorScheme.background,
+                ),
+            ) {
+                Icon(Crop, contentDescription = "Adjust crop")
+            }
         }
     }
 }
