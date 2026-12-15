@@ -41,6 +41,9 @@ jobs:
             "$ANDROID_KEYSTORE_PASSWORD" \
             "$ANDROID_KEY_PASSWORD" > keystore.properties
 
+      - name: Test
+        run: ./gradlew :scanner:test :app:testDebugUnitTest --stacktrace
+
       - name: Build signed release
         run: ./gradlew :app:assembleRelease --stacktrace
 
