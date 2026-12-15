@@ -545,7 +545,6 @@ private fun FavoriteButton(favorite: Boolean, onClick: () -> Unit) {
 private fun DocCard(
     doc: DocMeta,
     onOpen: () -> Unit,
-    onDelete: () -> Unit,
     onToggleFavorite: () -> Unit,
     onMove: () -> Unit,
     onEditTags: () -> Unit,
@@ -599,7 +598,6 @@ private fun DocCard(
             }
             RowIconButton(Upload, "Send to remote backup", onSendRemote)
             RowIconButton(Folder, "Move to folder", onMove)
-            RowIconButton(Delete, "Delete document", onDelete)
         }
     }
 }
@@ -704,19 +702,20 @@ private fun LazyGridScope.DocsSection(
         }
     } else if (grid) {
         items(visibleDocs, key = { it.id }) { doc ->
-            DocCard(
-                doc = doc,
-                onOpen = { onOpen(doc) },
-                onDelete = { onDelete(doc.id) },
-                onToggleFavorite = { onToggleFavorite(doc.id) },
-                onMove = { onMoveDoc(doc.id) },
-                onEditTags = { onEditTags(doc.id) },
-                onSplit = if (doc.isPdf) ({ onSplit(doc.id) }) else null,
-                onCompare = if (doc.ocrText.isNotBlank()) ({ onCompare(doc.id) }) else null,
-                onTranslate = if (doc.ocrText.isNotBlank()) ({ onTranslate(doc.id) }) else null,
-                onSendRemote = { onSendRemote(doc.id) },
-                onSummarize = if (doc.ocrText.isNotBlank()) ({ onSummarize(doc.id) }) else null,
-            )
+            SwipeToDeleteDoc(onDelete = { onDelete(doc.id) }) {
+                DocCard(
+                    doc = doc,
+                    onOpen = { onOpen(doc) },
+                    onToggleFavorite = { onToggleFavorite(doc.id) },
+                    onMove = { onMoveDoc(doc.id) },
+                    onEditTags = { onEditTags(doc.id) },
+                    onSplit = if (doc.isPdf) ({ onSplit(doc.id) }) else null,
+                    onCompare = if (doc.ocrText.isNotBlank()) ({ onCompare(doc.id) }) else null,
+                    onTranslate = if (doc.ocrText.isNotBlank()) ({ onTranslate(doc.id) }) else null,
+                    onSendRemote = { onSendRemote(doc.id) },
+                    onSummarize = if (doc.ocrText.isNotBlank()) ({ onSummarize(doc.id) }) else null,
+                )
+            }
         }
     } else {
         items(
@@ -724,30 +723,7 @@ private fun LazyGridScope.DocsSection(
             key = { it.id },
             span = { GridItemSpan(maxLineSpan) },
         ) { doc ->
-            val dismissState = rememberSwipeToDismissBoxState(
-                confirmValueChange = { value ->
-                    if (value == SwipeToDismissBoxValue.EndToStart) {
-                        onDelete(doc.id)
-                        true
-                    } else {
-                        false
-                    }
-                },
-            )
-            SwipeToDismissBox(
-                state = dismissState,
-                enableDismissFromStartToEnd = false,
-                backgroundContent = {
-                    if (dismissState.dismissDirection != SwipeToDismissBoxValue.Settled) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(Color(0xFFC62828)),
-                        ) {
-                        }
-                    }
-                },
-            ) {
+            SwipeToDeleteDoc(onDelete = { onDelete(doc.id) }) {
                 DocRow(
                     doc = doc,
                     onOpen = { onOpen(doc) },
@@ -768,6 +744,40 @@ private fun LazyGridScope.DocsSection(
                 )
             }
         }
+    }
+}
+
+/** Right-to-left swipe reveals red and deletes; shared by grid cards and list rows. */
+@Composable
+private fun SwipeToDeleteDoc(
+    onDelete: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val dismissState = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            if (value == SwipeToDismissBoxValue.EndToStart) {
+                onDelete()
+                true
+            } else {
+                false
+            }
+        },
+    )
+    SwipeToDismissBox(
+        state = dismissState,
+        enableDismissFromStartToEnd = false,
+        backgroundContent = {
+            if (dismissState.dismissDirection != SwipeToDismissBoxValue.Settled) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color(0xFFC62828)),
+                ) {
+                }
+            }
+        },
+    ) {
+        content()
     }
 }
 
