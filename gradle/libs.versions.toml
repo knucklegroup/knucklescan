@@ -13,6 +13,7 @@ opencvAndroid = "4.12.0"
 tesseract = "4.9.0"
 pdfbox = "2.0.27.0"
 mlkit-translate = "17.0.3"
+mediapipe = "1.4.0"
 junit = "4.13.2"
 assertj = "3.27.7"
 opencvJava = "4.9.0-0"
@@ -40,6 +41,7 @@ opencv-android = { group = "org.opencv", name = "opencv", version.ref = "opencvA
 tesseract = { group = "cz.adaptech.tesseract4android", name = "tesseract4android-openmp", version.ref = "tesseract" }
 pdfbox = { group = "com.tom-roush", name = "pdfbox-android", version.ref = "pdfbox" }
 mlkit-translate = { group = "com.google.mlkit", name = "translate", version.ref = "mlkit-translate" }
+mediapipe-tasks-text = { group = "com.google.mediapipe", name = "tasks-text", version.ref = "mediapipe" }
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinSerialization" }
 
 [plugins]

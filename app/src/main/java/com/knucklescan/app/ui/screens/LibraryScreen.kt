@@ -108,6 +108,7 @@ fun LibraryScreen(
     onSplit: (Long, String) -> Unit,
     onCompare: (Long, Long) -> Unit,
     onTranslate: (Long, String, String) -> Unit,
+    related: List<DocMeta> = emptyList(),
     onSendRemote: (Long) -> Unit,
     onSummarize: (Long) -> Unit,
     notice: String?,
@@ -136,6 +137,14 @@ fun LibraryScreen(
             }
     }
     val counts = remember(docs) { docs.groupBy { it.folderId }.mapValues { it.value.size } }
+    val visibleIds = remember(visibleDocs) { visibleDocs.map { it.id }.toSet() }
+    val relatedVisible = remember(related, visibleIds, currentFolderId, query) {
+        if (query.isBlank()) emptyList()
+        else related.filter { hit ->
+            (currentFolderId == null || hit.folderId == currentFolderId) &&
+                !visibleIds.contains(hit.id)
+        }.take(5)
+    }
 
     Column(modifier.fillMaxSize()) {
         Row(
@@ -222,34 +231,76 @@ fun LibraryScreen(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
         }
-        if (visibleDocs.isEmpty()) {
+        if (visibleDocs.isEmpty() && relatedVisible.isEmpty()) {
             EmptyState("Nothing here yet. Exported documents appear in this view.")
         } else if (grid) {
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
-                contentPadding = PaddingValues(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                items(visibleDocs, key = { it.id }) { doc ->
-                    DocCard(
-                        doc = doc,
-                        onOpen = { onOpen(doc) },
-                        onDelete = { onDelete(doc.id) },
-                        onToggleFavorite = { onToggleFavorite(doc.id) },
-                        onMove = { moveDocId = doc.id },
-                        onEditTags = { tagDocId = doc.id },
-                        onSplit = if (doc.isPdf) ({ splitDocId = doc.id }) else null,
-                        onCompare = if (doc.ocrText.isNotBlank()) ({ compareSource = doc.id }) else null,
-                        onTranslate = if (doc.ocrText.isNotBlank()) ({ translateDocId = doc.id }) else null,
-                        onSendRemote = { onSendRemote(doc.id) },
-                        onSummarize = if (doc.ocrText.isNotBlank()) ({ onSummarize(doc.id) }) else null,
+            Column(Modifier.fillMaxSize()) {
+                if (relatedVisible.isNotEmpty()) {
+                    Text(
+                        "Related by meaning",
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                     )
+                }
+                relatedVisible.forEach { doc ->
+                    ContentRow(
+                        title = doc.name,
+                        meta = "Related by meaning · ${doc.pageCount} pages${tagLine(doc)}",
+                        leading = { Icon(FileText, contentDescription = null) },
+                        trailing = { RowIconButton(Next, "Open document", { onOpen(doc) }) },
+                        onClick = { onOpen(doc) },
+                    )
+                }
+                if (relatedVisible.isNotEmpty() && visibleDocs.isNotEmpty()) {
+                    Divider(Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                }
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(2),
+                    contentPadding = PaddingValues(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    items(visibleDocs, key = { it.id }) { doc ->
+                        DocCard(
+                            doc = doc,
+                            onOpen = { onOpen(doc) },
+                            onDelete = { onDelete(doc.id) },
+                            onToggleFavorite = { onToggleFavorite(doc.id) },
+                            onMove = { moveDocId = doc.id },
+                            onEditTags = { tagDocId = doc.id },
+                            onSplit = if (doc.isPdf) ({ splitDocId = doc.id }) else null,
+                            onCompare = if (doc.ocrText.isNotBlank()) ({ compareSource = doc.id }) else null,
+                            onTranslate = if (doc.ocrText.isNotBlank()) ({ translateDocId = doc.id }) else null,
+                            onSendRemote = { onSendRemote(doc.id) },
+                            onSummarize = if (doc.ocrText.isNotBlank()) ({ onSummarize(doc.id) }) else null,
+                        )
+                    }
                 }
             }
         } else {
             LazyColumn(Modifier.fillMaxSize()) {
+                if (relatedVisible.isNotEmpty()) {
+                    item {
+                        Text(
+                            "Related by meaning",
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                        )
+                    }
+                    items(relatedVisible, key = { it.id }) { doc ->
+                        ContentRow(
+                            title = doc.name,
+                            meta = "${doc.pageCount} pages · ${formatDate(doc.updatedMs)}${tagLine(doc)}",
+                            leading = { Icon(FileText, contentDescription = null) },
+                            trailing = { RowIconButton(Next, "Open document", { onOpen(doc) }) },
+                            onClick = { onOpen(doc) },
+                        )
+                    }
+                    if (visibleDocs.isNotEmpty()) {
+                        item { Divider(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
+                    }
+                }
                 items(visibleDocs, key = { it.id }) { doc ->
                     ContentRow(
                         title = doc.name,

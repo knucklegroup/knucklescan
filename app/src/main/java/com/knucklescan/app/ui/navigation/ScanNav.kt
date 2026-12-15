@@ -38,7 +38,9 @@ import com.knucklescan.app.data.PageMeta
 import com.knucklescan.app.data.PageStore
 import com.knucklescan.app.data.Rule
 import com.knucklescan.app.data.RulesStore
+import com.knucklescan.app.data.SemanticIndex
 import com.knucklescan.app.data.SettingsStore
+import com.knucklescan.app.ocr.SemanticEmbedder
 import com.knucklescan.app.data.SignatureStore
 import com.knucklescan.scanner.intel.isReceiptLike
 import com.knucklescan.app.data.toQuad
@@ -132,7 +134,10 @@ fun ScanNav(modifier: Modifier = Modifier) {
     val segmenter = remember { SegmentationService(context) }
     val tessOcr = remember { TessOcr(context) }
     val flow = remember { ScanFlow(context, segmenter, pageStore, settingsStore) }
-    val exporter = remember { ExportRunner(context, pageStore, libraryStore, tessOcr) }
+    val semanticIndex = remember { SemanticIndex(context) }
+    val semanticEmbedder = remember { SemanticEmbedder(context) }
+    val exporter = remember { ExportRunner(context, pageStore, libraryStore, tessOcr, semanticEmbedder, semanticIndex) }
+    var semanticHits by remember { mutableStateOf(emptyList<DocMeta>()) }
     val camera = remember { DocCamera(context) }
     val liveMutex = remember { Mutex() }
     val stabilizer = remember { QuadStabilizer() }
@@ -189,6 +194,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
             val freshDocs = libraryStore.list()
             val freshFolders = libraryStore.listFolders()
             val freshRules = rulesStore.list()
+            semanticIndex.prune(freshDocs.map { it.id }.toSet())
             withContext(Dispatchers.Main) {
                 docs = freshDocs
                 folders = freshFolders
@@ -331,6 +337,34 @@ fun ScanNav(modifier: Modifier = Modifier) {
             try {
                 tessOcr.ensureInit(ocrLangs.sorted())
             } catch (_: Exception) {
+            }
+        }
+    }
+
+    // Warms up the meaning embedder once; search stays keyword-only until ready.
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) {
+            try {
+                semanticEmbedder.ensureInit()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    // Ranks library documents by meaning for the current query.
+    LaunchedEffect(libraryQuery, docs) {
+        val q = libraryQuery.trim()
+        if (q.length < 3) {
+            semanticHits = emptyList()
+            return@LaunchedEffect
+        }
+        semanticHits = withContext(Dispatchers.Default) {
+            try {
+                val vector = semanticEmbedder.embed(q) ?: return@withContext emptyList()
+                semanticIndex.rank(vector)
+                    .mapNotNull { (id, _) -> docs.firstOrNull { it.id == id } }
+            } catch (_: Exception) {
+                emptyList()
             }
         }
     }
@@ -1037,9 +1071,11 @@ fun ScanNav(modifier: Modifier = Modifier) {
                     onDelete = { id ->
                         scope.launch(Dispatchers.IO) {
                             libraryStore.remove(id)
+                            semanticIndex.remove(id)
                             refreshLibrary()
                         }
                     },
+                    related = semanticHits.filter { hit -> docs.any { it.id == hit.id } },
                     onToggleFavorite = { id ->
                         scope.launch(Dispatchers.IO) {
                             libraryStore.toggleFavorite(id)

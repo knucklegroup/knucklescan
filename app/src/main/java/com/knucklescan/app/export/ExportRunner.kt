@@ -32,6 +32,8 @@ class ExportRunner(
     private val pages: PageStore,
     private val library: LibraryStore,
     private val ocr: TessOcr,
+    private val embedder: com.knucklescan.app.ocr.SemanticEmbedder,
+    private val semanticIndex: com.knucklescan.app.data.SemanticIndex,
 ) {
     private val app = context.applicationContext
 
@@ -68,9 +70,13 @@ class ExportRunner(
                         } else {
                             ""
                         }
-                        withContext(Dispatchers.IO) {
+                        val entry = withContext(Dispatchers.IO) {
                             library.add("${safeName(options.fileName)}-${index + 1}", "jpg", "image/jpeg", body, 1, text)
                         }
+                        if (text.isNotBlank()) {
+                            embedder.embed(text)?.let { semanticIndex.put(entry.id, it) }
+                        }
+                        entry
                     }
                 }
             }
@@ -130,6 +136,9 @@ class ExportRunner(
             val text = pages.flatMap { it.boxes }.joinToString(" ") { it.text }
             val entry = withContext(Dispatchers.IO) {
                 library.add(safeName(named.fileName), "pdf", "application/pdf", pdf, pages.size, text)
+            }
+            if (text.isNotBlank()) {
+                embedder.embed(text)?.let { semanticIndex.put(entry.id, it) }
             }
             listOf(entry)
         } finally {

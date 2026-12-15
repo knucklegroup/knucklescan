@@ -43,6 +43,12 @@ val downloadTessData = tasks.register<DownloadAssetFileTask>("downloadTessData")
     outputDirectory.set(layout.buildDirectory.dir("generated/assets/ocr"))
 }
 
+val downloadEmbedderModel = tasks.register<DownloadAssetFileTask>("downloadEmbedderModel") {
+    fileUrl.set("https://storage.googleapis.com/mediapipe-models/text_embedder/universal_sentence_encoder/float32/1/universal_sentence_encoder.tflite")
+    relativePath.set("use.tflite")
+    outputDirectory.set(layout.buildDirectory.dir("generated/assets/embedder"))
+}
+
 plugins {
     alias(libs.plugins.androidApplication)
     alias(libs.plugins.jetbrainsKotlinAndroid)
@@ -56,7 +62,7 @@ android {
 
     defaultConfig {
         applicationId = "com.knucklescan.app"
-        minSdk = 26
+        minSdk = 28
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
@@ -100,6 +106,10 @@ androidComponents {
             downloadTessData,
             DownloadAssetFileTask::outputDirectory,
         )
+        variant.sources.assets?.addGeneratedSourceDirectory(
+            downloadEmbedderModel,
+            DownloadAssetFileTask::outputDirectory,
+        )
     }
 }
 
@@ -128,6 +138,7 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.pdfbox)
     implementation(libs.mlkit.translate)
+    implementation(libs.mediapipe.tasks.text)
 
     testImplementation(libs.junit)
     testImplementation(libs.assertj)
