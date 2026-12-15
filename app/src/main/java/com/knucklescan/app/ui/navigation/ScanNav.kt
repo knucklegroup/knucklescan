@@ -268,7 +268,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
                 } else {
                     val meta = flow.processCapture(bitmap, mode, System.currentTimeMillis())
                     batch = batch.add(meta)
-                    tab = Tab.Pages
+                    notice = "Page ${batch.count} saved — keep scanning"
                 }
             } catch (e: Exception) {
                 notice = "Import failed: ${e.message}"
@@ -332,7 +332,9 @@ fun ScanNav(modifier: Modifier = Modifier) {
                     try {
                         val meta = flow.processCapture(bitmap, mode, System.currentTimeMillis())
                         batch = batch.add(meta)
-                        tab = Tab.Pages
+                        // Keep scanning like a batch scanner: stay on the
+                        // viewfinder and let the count badge track progress.
+                        notice = "Page ${batch.count} saved — keep scanning"
                     } catch (e: Exception) {
                         notice = "Capture failed: ${e.message}"
                     } finally {
