@@ -613,6 +613,12 @@ fun ScanNav(modifier: Modifier = Modifier) {
                             refreshLibrary()
                         }
                     },
+                    onSetTags = { id, tags ->
+                        scope.launch(Dispatchers.IO) {
+                            libraryStore.setTags(id, tags)
+                            refreshLibrary()
+                        }
+                    },
                     onNewScan = { tab = Tab.Scan },
                     onSettings = { showSettings = true },
                     modifier = screenModifier,

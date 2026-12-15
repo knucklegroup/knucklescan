@@ -52,6 +52,7 @@ import com.knucklescan.app.ui.icons.Next
 import com.knucklescan.app.ui.icons.Plus
 import com.knucklescan.app.ui.icons.Search
 import com.knucklescan.app.ui.icons.Star
+import com.knucklescan.app.ui.icons.Tag
 import com.knucklescan.app.ui.state.DocFilter
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -59,6 +60,16 @@ import java.util.Locale
 
 // Documents hub: search, type filters, folders, favorites, and a list/grid
 // switch over exported documents. Offline and monochrome throughout.
+
+/** Matches file names, tags, and the OCR text captured at export. */
+private fun matchesQuery(doc: DocMeta, query: String): Boolean {
+    if (doc.name.contains(query, ignoreCase = true)) return true
+    if (doc.tags.any { it.contains(query, ignoreCase = true) }) return true
+    return doc.ocrText.contains(query, ignoreCase = true)
+}
+
+private fun tagLine(doc: DocMeta): String =
+    if (doc.tags.isEmpty()) "" else " · #${doc.tags.joinToString(" #")}"
 
 private fun filterLabel(filter: DocFilter): String = when (filter) {
     DocFilter.ALL -> "All"
@@ -85,6 +96,7 @@ fun LibraryScreen(
     onDelete: (Long) -> Unit,
     onToggleFavorite: (Long) -> Unit,
     onMove: (Long, Long?) -> Unit,
+    onSetTags: (Long, List<String>) -> Unit,
     onNewScan: () -> Unit,
     onSettings: () -> Unit,
     modifier: Modifier = Modifier,
@@ -92,11 +104,12 @@ fun LibraryScreen(
     var showNewFolder by remember { mutableStateOf(false) }
     var newFolderName by remember { mutableStateOf("") }
     var moveDocId by remember { mutableStateOf<Long?>(null) }
+    var tagDocId by remember { mutableStateOf<Long?>(null) }
 
     val folderName = folders.firstOrNull { it.id == currentFolderId }?.name
     val visibleDocs = docs.filter { doc ->
         (currentFolderId == null || doc.folderId == currentFolderId) &&
-            (query.isBlank() || doc.name.contains(query, ignoreCase = true)) &&
+            (query.isBlank() || matchesQuery(doc, query)) &&
             when (filter) {
                 DocFilter.ALL -> true
                 DocFilter.FAVORITES -> doc.favorite
@@ -122,7 +135,7 @@ fun LibraryScreen(
         OutlinedTextField(
             value = query,
             onValueChange = onQueryChange,
-            placeholder = { Text("Search documents") },
+            placeholder = { Text("Search name, tag, or text") },
             leadingIcon = { Icon(Search, contentDescription = null) },
             singleLine = true,
             shape = MaterialTheme.shapes.medium,
@@ -198,6 +211,7 @@ fun LibraryScreen(
                         onDelete = { onDelete(doc.id) },
                         onToggleFavorite = { onToggleFavorite(doc.id) },
                         onMove = { moveDocId = doc.id },
+                        onEditTags = { tagDocId = doc.id },
                     )
                 }
             }
@@ -206,10 +220,11 @@ fun LibraryScreen(
                 items(visibleDocs, key = { it.id }) { doc ->
                     ContentRow(
                         title = doc.name,
-                        meta = "${doc.pageCount} pages · ${formatDate(doc.updatedMs)}",
+                        meta = "${doc.pageCount} pages · ${formatDate(doc.updatedMs)}${tagLine(doc)}",
                         leading = { Icon(FileText, contentDescription = null) },
                         trailing = {
                             FavoriteButton(doc.favorite, { onToggleFavorite(doc.id) })
+                            RowIconButton(Tag, "Edit tags", { tagDocId = doc.id })
                             RowIconButton(Next, "Open document", { onOpen(doc) })
                         },
                         onClick = { onOpen(doc) },
@@ -230,6 +245,27 @@ fun LibraryScreen(
                 value = newFolderName,
                 onValueChange = { newFolderName = it },
                 placeholder = { Text("Folder name") },
+                singleLine = true,
+            )
+        }
+    }
+
+    val tagging = docs.firstOrNull { it.id == tagDocId }
+    if (tagging != null) {
+        var tagText by remember(tagging) { mutableStateOf(tagging.tags.joinToString(", ")) }
+        KnuckleDialog(
+            onDismiss = { tagDocId = null },
+            title = "Tags",
+            confirmText = "Save",
+            onConfirm = {
+                onSetTags(tagging.id, tagText.split(",", ";", "\n"))
+                tagDocId = null
+            },
+        ) {
+            OutlinedTextField(
+                value = tagText,
+                onValueChange = { tagText = it },
+                placeholder = { Text("receipt, 2026, work") },
                 singleLine = true,
             )
         }
@@ -301,6 +337,7 @@ private fun DocCard(
     onDelete: () -> Unit,
     onToggleFavorite: () -> Unit,
     onMove: () -> Unit,
+    onEditTags: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -313,7 +350,7 @@ private fun DocCard(
         Spacer(Modifier.height(8.dp))
         Text(doc.name, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
         Text(
-            "${doc.pageCount} pages · ${formatDate(doc.updatedMs)}",
+            "${doc.pageCount} pages · ${formatDate(doc.updatedMs)}${tagLine(doc)}",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -321,6 +358,7 @@ private fun DocCard(
         Row(verticalAlignment = Alignment.CenterVertically) {
             FavoriteButton(doc.favorite, onToggleFavorite)
             Spacer(Modifier.weight(1f))
+            RowIconButton(Tag, "Edit tags", onEditTags)
             RowIconButton(Folder, "Move to folder", onMove)
             RowIconButton(Delete, "Delete document", onDelete)
         }
