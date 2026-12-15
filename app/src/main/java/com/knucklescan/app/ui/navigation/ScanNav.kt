@@ -357,11 +357,15 @@ fun ScanNav(modifier: Modifier = Modifier) {
         )
     }
 
+    // Full-screen steps own the display: no tab bar over crop, preview,
+    // export, or settings.
+    val fullscreen = croppingId != null || previewId != null || exporting || showSettings
     Scaffold(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.background) {
+            if (!fullscreen) {
+                NavigationBar(containerColor = MaterialTheme.colorScheme.background) {
                 Tab.entries.forEach { entry ->
                     NavigationBarItem(
                         selected = tab == entry && croppingId == null && previewId == null && !exporting && !showSettings,
@@ -383,6 +387,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
                         ),
                     )
                 }
+            }
             }
         },
     ) { padding ->
@@ -436,12 +441,20 @@ fun ScanNav(modifier: Modifier = Modifier) {
             cropping != null -> CropScreen(
                 image = cropBitmap,
                 initial = cropping.toQuad() ?: fullFrameQuad(),
-                onApply = { quad ->
+                onApply = { quad, rotationAdd ->
                     val id = cropping.id
                     scope.launch {
                         try {
                             capturing = true
-                            val updated = flow.reprocess(cropping, quad)
+                            // View corners back into source pixels, rotation into the page.
+                            var pts = listOf(quad.topLeft, quad.topRight, quad.bottomRight, quad.bottomLeft)
+                            repeat((rotationAdd / 90).coerceIn(0, 3)) {
+                                pts = pts.map { Point(it.y, 1.0 - it.x) }
+                            }
+                            val updated = flow.reprocess(
+                                cropping.copy(rotation = (cropping.rotation + rotationAdd) % 360),
+                                createQuad(pts),
+                            )
                             batch = batch.update(id) { updated }
                             croppingId = null
                             previewId = id

@@ -1,6 +1,7 @@
 package com.knucklescan.app.ui.screens
 
 import android.graphics.Bitmap
+import android.graphics.Matrix
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -45,7 +46,8 @@ import kotlin.math.hypot
 
 // Crop screen: the source frame with four draggable corner handles.
 // One finger on a handle moves it; pinch zooms up to 5x and one finger
-// pans while zoomed in. Pinching back out resets the view.
+// pans while zoomed in. Rotate turns the working view 90 degrees at a
+// time; Apply folds the rotation into the page and re-extracts.
 
 private const val MIN_SCALE = 1f
 private const val MAX_SCALE = 5f
@@ -54,7 +56,7 @@ private const val MAX_SCALE = 5f
 fun CropScreen(
     image: Bitmap?,
     initial: Quad,
-    onApply: (Quad) -> Unit,
+    onApply: (Quad, Int) -> Unit,
     onRetake: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -63,11 +65,22 @@ fun CropScreen(
     }
     var scale by remember { mutableStateOf(MIN_SCALE) }
     var offset by remember { mutableStateOf(Offset.Zero) }
+    // Quarter-turns of the working view, clockwise. Folded into the page on Apply.
+    var turns by remember { mutableStateOf(0) }
     val scaleRef = rememberUpdatedState(scale)
     val offsetRef = rememberUpdatedState(offset)
     val cornersRef = rememberUpdatedState(corners)
     val density = LocalDensity.current
     val touchSlop = with(density) { 48.dp.toPx() }
+
+    val viewImage = remember(image, turns) {
+        if (image == null || turns == 0) image else rotateClockwise(image, turns)
+    }
+    val viewAspect = if (viewImage != null && viewImage.height > 0) {
+        viewImage.width.toFloat() / viewImage.height.toFloat()
+    } else {
+        1f
+    }
 
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         BoxWithConstraints(
@@ -78,14 +91,9 @@ fun CropScreen(
         ) {
             val boxW = with(density) { maxWidth.toPx() }
             val boxH = with(density) { maxHeight.toPx() }
-            val aspect = if (image != null && image.height > 0) {
-                image.width.toFloat() / image.height.toFloat()
-            } else {
-                1f
-            }
             // Fit the page into the box, centered; the quad lives in that rect.
-            val fittedW = minOf(boxW, boxH * aspect)
-            val fittedH = minOf(boxH, boxW / aspect)
+            val fittedW = minOf(boxW, boxH * viewAspect)
+            val fittedH = minOf(boxH, boxW / viewAspect)
             val originX = (boxW - fittedW) / 2f
             val originY = (boxH - fittedH) / 2f
             val fittedWdp = with(density) { fittedW.toDp() }
@@ -169,9 +177,9 @@ fun CropScreen(
                             transformOrigin = TransformOrigin(0f, 0f),
                         ),
                 ) {
-                    if (image != null) {
+                    if (viewImage != null) {
                         Image(
-                            bitmap = image.asImageBitmap(),
+                            bitmap = viewImage.asImageBitmap(),
                             contentDescription = "Page to adjust",
                             modifier = Modifier.fillMaxSize(),
                         )
@@ -183,11 +191,14 @@ fun CropScreen(
                             modifier = Modifier.align(Alignment.Center),
                         )
                     }
-                    CropCanvas(
-                        quad = createQuad(corners),
-                        modifier = Modifier.fillMaxSize(),
-                    )
                 }
+                // Handles stay a constant screen size however far the zoom goes.
+                CropCanvas(
+                    quad = createQuad(corners),
+                    scale = scale,
+                    offset = offset,
+                    modifier = Modifier.size(fittedWdp, fittedHdp),
+                )
             }
         }
         Row(
@@ -195,16 +206,35 @@ fun CropScreen(
             horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
         ) {
             OutlineButton("Retake", onRetake)
-            PrimaryButton("Apply", { onApply(createQuad(corners)) })
+            OutlineButton(
+                "Rotate",
+                {
+                    corners = corners.map { Point(1.0 - it.y, it.x) }
+                    scale = MIN_SCALE
+                    offset = Offset.Zero
+                    turns = (turns + 1) % 4
+                },
+            )
+            PrimaryButton("Apply", { onApply(createQuad(corners), turns * 90) })
         }
     }
 }
 
+private fun rotateClockwise(source: Bitmap, turns: Int): Bitmap {
+    val matrix = Matrix().apply { postRotate(90f * turns) }
+    return Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true)
+}
+
 @Composable
-private fun CropCanvas(quad: Quad, modifier: Modifier = Modifier) {
+private fun CropCanvas(quad: Quad, scale: Float, offset: Offset, modifier: Modifier = Modifier) {
     val pts = listOf(quad.topLeft, quad.topRight, quad.bottomRight, quad.bottomLeft)
     Canvas(modifier) {
-        val px = pts.map { Offset((it.x * size.width).toFloat(), (it.y * size.height).toFloat()) }
+        val px = pts.map {
+            Offset(
+                (it.x * size.width * scale + offset.x).toFloat(),
+                (it.y * size.height * scale + offset.y).toFloat(),
+            )
+        }
         for (i in px.indices) drawLine(Color.White, px[i], px[(i + 1) % 4], strokeWidth = 4f)
         px.forEach { drawCircle(Color.White, radius = 18f, center = it) }
     }
