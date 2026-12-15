@@ -56,6 +56,7 @@ import com.knucklescan.app.ui.state.add
 import com.knucklescan.app.ui.state.clear
 import com.knucklescan.app.ui.state.colorMode
 import com.knucklescan.app.ui.state.describe
+import com.knucklescan.app.ui.state.move
 import com.knucklescan.app.ui.state.remove
 import com.knucklescan.app.ui.state.update
 import com.knucklescan.scanner.ColorMode
@@ -547,6 +548,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
                         }
                         batch = batch.remove(id)
                     },
+                    onMove = { id, delta -> batch = batch.move(id, delta) },
                     onExport = { exporting = true },
                     modifier = screenModifier,
                 )

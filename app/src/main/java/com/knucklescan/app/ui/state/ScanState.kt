@@ -27,6 +27,17 @@ fun BatchState.remove(id: Long): BatchState {
 fun BatchState.update(id: Long, transform: (PageMeta) -> PageMeta): BatchState =
     copy(pages = pages.map { if (it.id == id) transform(it) else it })
 
+/** Moves a page earlier/later in the batch; edges stay put. */
+fun BatchState.move(id: Long, delta: Int): BatchState {
+    val from = pages.indexOfFirst { it.id == id }
+    if (from < 0) return this
+    val to = (from + delta).coerceIn(0, pages.size - 1)
+    if (to == from) return this
+    val reordered = pages.toMutableList()
+    reordered.add(to, reordered.removeAt(from))
+    return copy(pages = reordered)
+}
+
 fun BatchState.clear(): BatchState = copy(pages = emptyList(), selectedId = null)
 
 fun PageMeta.colorMode(): ColorMode = try {

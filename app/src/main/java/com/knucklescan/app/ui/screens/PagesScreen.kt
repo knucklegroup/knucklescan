@@ -20,7 +20,9 @@ import com.knucklescan.app.ui.components.PrimaryButton
 import com.knucklescan.app.ui.components.RowIconButton
 import com.knucklescan.app.ui.components.SectionTitle
 import com.knucklescan.app.ui.icons.Delete
+import com.knucklescan.app.ui.icons.Down
 import com.knucklescan.app.ui.icons.Next
+import com.knucklescan.app.ui.icons.Up
 import com.knucklescan.app.ui.state.describe
 
 // Batch screen: the pages of the current document in capture order.
@@ -31,6 +33,7 @@ fun PagesScreen(
     pages: List<PageMeta>,
     onSelect: (Long) -> Unit,
     onDelete: (Long) -> Unit,
+    onMove: (Long, Int) -> Unit,
     onExport: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -41,11 +44,18 @@ fun PagesScreen(
         } else {
             LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
                 items(pages, key = { it.id }) { page ->
+                    val position = pages.indexOf(page)
                     ContentRow(
-                        title = "Page ${pages.indexOf(page) + 1}",
+                        title = "Page ${position + 1}",
                         meta = page.describe(),
                         onClick = { onSelect(page.id) },
                         trailing = {
+                            if (position > 0) {
+                                RowIconButton(Up, "Move page earlier", { onMove(page.id, -1) })
+                            }
+                            if (position < pages.size - 1) {
+                                RowIconButton(Down, "Move page later", { onMove(page.id, 1) })
+                            }
                             RowIconButton(Delete, "Delete page", { onDelete(page.id) })
                             RowIconButton(Next, "Preview page", { onSelect(page.id) })
                         },

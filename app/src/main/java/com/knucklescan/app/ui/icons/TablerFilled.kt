@@ -191,6 +191,26 @@ val Image: ImageVector by lazy {
     }
 }
 
+/** Up chevron for moving a page earlier. */
+val Up: ImageVector by lazy {
+    filledIcon("Up") {
+        path(fill = SolidColor(Color.Black)) {
+            moveTo(4f, 15f); lineTo(4f, 13f); lineTo(12f, 6f); lineTo(20f, 13f)
+            lineTo(20f, 15f); lineTo(12f, 9.5f); close()
+        }
+    }
+}
+
+/** Down chevron for moving a page later. */
+val Down: ImageVector by lazy {
+    filledIcon("Down") {
+        path(fill = SolidColor(Color.Black)) {
+            moveTo(4f, 9f); lineTo(4f, 11f); lineTo(12f, 18f); lineTo(20f, 11f)
+            lineTo(20f, 9f); lineTo(12f, 14.5f); close()
+        }
+    }
+}
+
 /** Back chevron for retake/back actions. */
 val Back: ImageVector by lazy {
     filledIcon("Back") {
