@@ -246,6 +246,27 @@ val Adjustments: ImageVector by lazy {
     }
 }
 
+/** Two pages joining into one: merge. */
+val Merge: ImageVector by lazy {
+    filledIcon("Merge") {
+        rect(4f, 3f, 10f, 9f)
+        rect(14f, 3f, 20f, 9f)
+        rect(11f, 11f, 13f, 15f)
+        path(fill = SolidColor(Color.Black)) {
+            moveTo(12f, 20f); lineTo(16.5f, 14.5f); lineTo(7.5f, 14.5f); close()
+        }
+    }
+}
+
+/** One page dividing in two: split. */
+val Split: ImageVector by lazy {
+    filledIcon("Split") {
+        rect(4f, 3f, 20f, 8f)
+        rect(4f, 11f, 10f, 21f)
+        rect(14f, 11f, 20f, 21f)
+    }
+}
+
 /** Forward chevron. */
 val Next: ImageVector by lazy {
     filledIcon("Next") {

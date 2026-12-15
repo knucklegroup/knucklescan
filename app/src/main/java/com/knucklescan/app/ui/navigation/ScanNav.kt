@@ -50,7 +50,10 @@ import com.knucklescan.app.ui.screens.PreviewPage
 import com.knucklescan.app.ui.screens.PagesScreen
 import com.knucklescan.app.ui.screens.ScannerScreen
 import com.knucklescan.app.ui.screens.SettingsScreen
+import com.knucklescan.app.pdf.PdfTools
+import com.knucklescan.app.pdf.parsePageRanges
 import com.knucklescan.app.ui.state.BatchState
+import com.knucklescan.app.ui.state.ExportFormat
 import com.knucklescan.app.ui.state.ExportOptions
 import com.knucklescan.app.ui.state.add
 import com.knucklescan.app.ui.state.clear
@@ -136,6 +139,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
     var docs by remember { mutableStateOf(emptyList<DocMeta>()) }
     var folders by remember { mutableStateOf(emptyList<com.knucklescan.app.data.FolderMeta>()) }
     var libraryFolderId by remember { mutableStateOf<Long?>(null) }
+    var libraryNotice by remember { mutableStateOf<String?>(null) }
     var libraryQuery by remember { mutableStateOf("") }
     var libraryFilter by remember { mutableStateOf(com.knucklescan.app.ui.state.DocFilter.ALL) }
     var libraryGrid by remember { mutableStateOf(false) }
@@ -324,6 +328,62 @@ fun ScanNav(modifier: Modifier = Modifier) {
                 notice = "Filter failed: ${e.message}"
             } finally {
                 capturing = false
+            }
+        }
+    }
+
+    /** Merges every PDF in a folder into one document, in name order. */
+    fun mergeFolder(folderId: Long) {
+        if (saving) return
+        saving = true
+        libraryNotice = null
+        scope.launch {
+            try {
+                val pdfs = docs.filter { it.folderId == folderId && it.isPdf }.sortedBy { it.name }
+                if (pdfs.size < 2) throw IllegalStateException("Need at least two PDFs in the folder")
+                val rendered = withContext(Dispatchers.IO) {
+                    pdfs.flatMap { PdfTools.renderAll(context, Uri.parse(it.uri)) }
+                }
+                if (rendered.isEmpty()) throw IllegalStateException("No pages rendered")
+                val name = folders.firstOrNull { it.id == folderId }?.name ?: "merged"
+                exporter.exportRendered(rendered, "$name-merged", exportOptions.copy(format = ExportFormat.PDF))
+                libraryNotice = "Merged ${pdfs.size} PDFs"
+                refreshLibrary()
+            } catch (e: Exception) {
+                libraryNotice = "Merge failed: ${e.message}"
+            } finally {
+                saving = false
+            }
+        }
+    }
+
+    /** Extracts 1-based page ranges from a PDF into a new document. */
+    fun splitDoc(id: Long, spec: String) {
+        if (saving) return
+        saving = true
+        libraryNotice = null
+        scope.launch {
+            try {
+                val doc = docs.firstOrNull { it.id == id && it.isPdf }
+                    ?: throw IllegalStateException("Document not found")
+                val total = withContext(Dispatchers.IO) {
+                    PdfTools.openPageCount(context, Uri.parse(doc.uri))
+                } ?: throw IllegalStateException("Cannot read PDF")
+                val wanted = parsePageRanges(spec, total)
+                    ?: throw IllegalStateException("Use pages like 1-3,5 (1-$total)")
+                val rendered = withContext(Dispatchers.IO) {
+                    PdfTools.renderAll(context, Uri.parse(doc.uri))
+                }
+                val picked = wanted.mapNotNull { rendered.getOrNull(it) }
+                rendered.filterNot { it in picked.toSet() }.forEach { it.recycle() }
+                if (picked.isEmpty()) throw IllegalStateException("No pages rendered")
+                exporter.exportRendered(picked, "${doc.name.substringBeforeLast('.')}-split", exportOptions.copy(format = ExportFormat.PDF))
+                libraryNotice = "Split out ${picked.size} pages"
+                refreshLibrary()
+            } catch (e: Exception) {
+                libraryNotice = "Split failed: ${e.message}"
+            } finally {
+                saving = false
             }
         }
     }
@@ -619,6 +679,9 @@ fun ScanNav(modifier: Modifier = Modifier) {
                             refreshLibrary()
                         }
                     },
+                    onMergeFolder = { mergeFolder(it) },
+                    onSplit = { id, spec -> splitDoc(id, spec) },
+                    notice = libraryNotice,
                     onNewScan = { tab = Tab.Scan },
                     onSettings = { showSettings = true },
                     modifier = screenModifier,

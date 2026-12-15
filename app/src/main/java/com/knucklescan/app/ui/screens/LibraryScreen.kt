@@ -48,7 +48,9 @@ import com.knucklescan.app.ui.icons.FileText
 import com.knucklescan.app.ui.icons.Folder
 import com.knucklescan.app.ui.icons.Grid
 import com.knucklescan.app.ui.icons.List
+import com.knucklescan.app.ui.icons.Merge
 import com.knucklescan.app.ui.icons.Next
+import com.knucklescan.app.ui.icons.Split
 import com.knucklescan.app.ui.icons.Plus
 import com.knucklescan.app.ui.icons.Search
 import com.knucklescan.app.ui.icons.Star
@@ -97,6 +99,9 @@ fun LibraryScreen(
     onToggleFavorite: (Long) -> Unit,
     onMove: (Long, Long?) -> Unit,
     onSetTags: (Long, List<String>) -> Unit,
+    onMergeFolder: (Long) -> Unit,
+    onSplit: (Long, String) -> Unit,
+    notice: String?,
     onNewScan: () -> Unit,
     onSettings: () -> Unit,
     modifier: Modifier = Modifier,
@@ -105,6 +110,7 @@ fun LibraryScreen(
     var newFolderName by remember { mutableStateOf("") }
     var moveDocId by remember { mutableStateOf<Long?>(null) }
     var tagDocId by remember { mutableStateOf<Long?>(null) }
+    var splitDocId by remember { mutableStateOf<Long?>(null) }
 
     val folderName = folders.firstOrNull { it.id == currentFolderId }?.name
     val visibleDocs = docs.filter { doc ->
@@ -178,6 +184,7 @@ fun LibraryScreen(
                     meta = "${counts[folder.id] ?: 0} items",
                     leading = { Icon(Folder, contentDescription = null) },
                     trailing = {
+                        RowIconButton(Merge, "Merge PDFs in folder", { onMergeFolder(folder.id) })
                         RowIconButton(Delete, "Delete folder", { onDeleteFolder(folder.id) })
                         RowIconButton(Next, "Open folder", { onOpenFolder(folder.id) })
                     },
@@ -193,6 +200,14 @@ fun LibraryScreen(
                 onClick = { onOpenFolder(null) },
                 modifier = Modifier.padding(start = 8.dp),
             ) { Text("< All documents") }
+        }
+        if (notice != null) {
+            Text(
+                notice,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
         }
         if (visibleDocs.isEmpty()) {
             EmptyState("Nothing here yet. Exported documents appear in this view.")
@@ -212,6 +227,7 @@ fun LibraryScreen(
                         onToggleFavorite = { onToggleFavorite(doc.id) },
                         onMove = { moveDocId = doc.id },
                         onEditTags = { tagDocId = doc.id },
+                        onSplit = if (doc.isPdf) ({ splitDocId = doc.id }) else null,
                     )
                 }
             }
@@ -225,6 +241,9 @@ fun LibraryScreen(
                         trailing = {
                             FavoriteButton(doc.favorite, { onToggleFavorite(doc.id) })
                             RowIconButton(Tag, "Edit tags", { tagDocId = doc.id })
+                            if (doc.isPdf) {
+                                RowIconButton(Split, "Split pages out", { splitDocId = doc.id })
+                            }
                             RowIconButton(Next, "Open document", { onOpen(doc) })
                         },
                         onClick = { onOpen(doc) },
@@ -266,6 +285,27 @@ fun LibraryScreen(
                 value = tagText,
                 onValueChange = { tagText = it },
                 placeholder = { Text("receipt, 2026, work") },
+                singleLine = true,
+            )
+        }
+    }
+
+    val splitting = docs.firstOrNull { it.id == splitDocId }
+    if (splitting != null) {
+        var spec by remember(splitting) { mutableStateOf("") }
+        KnuckleDialog(
+            onDismiss = { splitDocId = null },
+            title = "Split ${splitting.name}",
+            confirmText = "Split",
+            onConfirm = {
+                onSplit(splitting.id, spec)
+                splitDocId = null
+            },
+        ) {
+            OutlinedTextField(
+                value = spec,
+                onValueChange = { spec = it },
+                placeholder = { Text("Pages, e.g. 1-3,5 (of ${splitting.pageCount})") },
                 singleLine = true,
             )
         }
@@ -338,6 +378,7 @@ private fun DocCard(
     onToggleFavorite: () -> Unit,
     onMove: () -> Unit,
     onEditTags: () -> Unit,
+    onSplit: (() -> Unit)?,
 ) {
     Column(
         modifier = Modifier
@@ -359,6 +400,9 @@ private fun DocCard(
             FavoriteButton(doc.favorite, onToggleFavorite)
             Spacer(Modifier.weight(1f))
             RowIconButton(Tag, "Edit tags", onEditTags)
+            if (onSplit != null) {
+                RowIconButton(Split, "Split pages out", onSplit)
+            }
             RowIconButton(Folder, "Move to folder", onMove)
             RowIconButton(Delete, "Delete document", onDelete)
         }

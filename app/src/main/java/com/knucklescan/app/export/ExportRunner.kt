@@ -36,26 +36,12 @@ class ExportRunner(
         require(metas.isNotEmpty()) { "No pages to export" }
         return withContext(Dispatchers.Default) {
             if (options.format == ExportFormat.PDF) {
-                val maxWidth = pdfMaxWidth(options.quality)
-                val pdfPages = metas.map { meta ->
+                val bitmaps = metas.map { meta ->
                     val bytes = withContext(Dispatchers.IO) { pages.loadPageBytes(meta.fileName) }
-                    val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
                         ?: throw IllegalStateException("Decode failed for ${meta.fileName}")
-                    val bitmap = downscaleToWidth(decoded, maxWidth)
-                    if (bitmap !== decoded) decoded.recycle()
-                    val boxes = if (options.ocrEnabled) ocr.recognize(bitmap) else emptyList()
-                    PdfPage(bitmap, boxes)
                 }
-                try {
-                    val pdf = PdfExporter.export(pdfPages, options.ocrEnabled)
-                    val text = pdfPages.flatMap { it.boxes }.joinToString(" ") { it.text }
-                    val entry = withContext(Dispatchers.IO) {
-                        library.add(safeName(options.fileName), "pdf", "application/pdf", pdf, metas.size, text)
-                    }
-                    listOf(entry)
-                } finally {
-                    pdfPages.forEach { it.bitmap.recycle() }
-                }
+                exportRendered(bitmaps, options.fileName, options)
             } else {
                 metas.mapIndexed { index, meta ->
                     val bytes = withContext(Dispatchers.IO) { pages.loadPageBytes(meta.fileName) }
@@ -85,6 +71,49 @@ class ExportRunner(
                     }
                 }
             }
+        }
+    }
+
+    /**
+     * Downscales, OCRs, and assembles rendered bitmaps (batch pages or
+     * merge/split output) into one searchable PDF. Consumes the bitmaps.
+     */
+    suspend fun exportRendered(
+        sources: List<Bitmap>,
+        fileName: String,
+        options: ExportOptions,
+    ): List<DocMeta> = withContext(Dispatchers.Default) {
+        require(sources.isNotEmpty()) { "No pages to export" }
+        val maxWidth = pdfMaxWidth(options.quality)
+        val pages = sources.map { source ->
+            val bitmap = downscaleToWidth(source, maxWidth)
+            if (bitmap !== source) source.recycle()
+            val boxes = if (options.ocrEnabled) ocr.recognize(bitmap) else emptyList()
+            PdfPage(bitmap, boxes)
+        }
+        exportPdfPages(pages, options, fileName)
+    }
+
+    /**
+     * Assembles already-rendered bitmaps (batch pages, merge/split output)
+     * into one searchable PDF. Recycles the bitmaps. Runs on Default.
+     */
+    suspend fun exportPdfPages(
+        pages: List<PdfPage>,
+        options: ExportOptions,
+        fileName: String,
+    ): List<DocMeta> = withContext(Dispatchers.Default) {
+        require(pages.isNotEmpty()) { "No pages to export" }
+        val named = options.copy(fileName = fileName.ifBlank { options.fileName })
+        try {
+            val pdf = PdfExporter.export(pages, named.ocrEnabled)
+            val text = pages.flatMap { it.boxes }.joinToString(" ") { it.text }
+            val entry = withContext(Dispatchers.IO) {
+                library.add(safeName(named.fileName), "pdf", "application/pdf", pdf, pages.size, text)
+            }
+            listOf(entry)
+        } finally {
+            pages.forEach { it.bitmap.recycle() }
         }
     }
 
