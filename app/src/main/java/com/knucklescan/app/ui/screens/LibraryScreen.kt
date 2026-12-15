@@ -51,6 +51,7 @@ import com.knucklescan.app.ui.components.EmptyState
 import com.knucklescan.app.ui.components.PrimaryButton
 import com.knucklescan.app.ui.components.RowIconButton
 import com.knucklescan.app.ui.icons.Adjustments
+import com.knucklescan.app.ui.icons.Back
 import com.knucklescan.app.ui.icons.Cloud
 import com.knucklescan.app.ui.icons.Delete
 import com.knucklescan.app.ui.icons.Settings
@@ -282,7 +283,12 @@ fun LibraryScreen(
             }
         } else {
             item(span = { GridItemSpan(maxLineSpan) }) {
-                TextButton(onClick = { onOpenFolder(null) }) { Text("< All documents") }
+                TextButton(onClick = { onOpenFolder(null) }) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Back, contentDescription = null)
+                        Text("All documents")
+                    }
+                }
             }
         }
         if (notice != null) {
