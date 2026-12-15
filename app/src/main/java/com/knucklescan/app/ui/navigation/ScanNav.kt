@@ -46,6 +46,7 @@ import com.knucklescan.app.ui.screens.CropScreen
 import com.knucklescan.app.ui.screens.ExportScreen
 import com.knucklescan.app.ui.screens.LibraryScreen
 import com.knucklescan.app.ui.screens.PagePreviewScreen
+import com.knucklescan.app.ui.screens.PreviewPage
 import com.knucklescan.app.ui.screens.PagesScreen
 import com.knucklescan.app.ui.screens.ScannerScreen
 import com.knucklescan.app.ui.screens.SettingsScreen
@@ -118,7 +119,6 @@ fun ScanNav(modifier: Modifier = Modifier) {
     var croppingId by remember { mutableStateOf<Long?>(null) }
     var cropBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     var previewId by remember { mutableStateOf<Long?>(null) }
-    var previewBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     var previewRefresh by remember { mutableStateOf(0) }
     var exporting by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
@@ -181,22 +181,16 @@ fun ScanNav(modifier: Modifier = Modifier) {
         }
     }
 
-    // Processed page for the preview screen, reloaded after each adjust.
-    LaunchedEffect(previewId, previewRefresh) {
-        previewBitmap?.recycle()
-        previewBitmap = null
-        val meta = batch.pages.firstOrNull { it.id == previewId }
-        if (meta != null) {
-            previewBitmap = withContext(Dispatchers.IO) {
-                try {
-                    val bytes = pageStore.loadPageBytes(meta.fileName)
-                    android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-                } catch (_: Exception) {
-                    null
-                }
+    // Decodes one processed page for the preview pager, off the main thread.
+    suspend fun loadPreviewBitmap(meta: com.knucklescan.app.data.PageMeta): android.graphics.Bitmap? =
+        withContext(Dispatchers.IO) {
+            try {
+                val bytes = pageStore.loadPageBytes(meta.fileName)
+                android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            } catch (_: Exception) {
+                null
             }
         }
-    }
 
     // Live detection overlay while the Scan tab is visible. The stabilizer
     // only lets a quad through after 3 steady frames, so flicker never draws.
@@ -476,20 +470,29 @@ fun ScanNav(modifier: Modifier = Modifier) {
                 modifier = screenModifier,
             )
             previewing != null -> PagePreviewScreen(
-                image = previewBitmap,
-                title = "Page ${batch.pages.indexOf(previewing) + 1}",
-                meta = previewing.describe(),
-                filter = previewing.colorMode(),
-                busy = capturing,
-                onBack = { previewId = null },
-                onAdjust = {
-                    previewId = null
-                    croppingId = previewing.id
+                pages = batch.pages.mapIndexed { i, meta ->
+                    PreviewPage(
+                        meta = meta,
+                        title = "Page ${i + 1} of ${batch.count}",
+                        subtitle = meta.describe(),
+                        filter = meta.colorMode(),
+                    )
                 },
-                onRotate = { rotatePage(previewing.id) },
-                onFilter = { setPageFilter(previewing.id, it) },
-                onDelete = {
-                    val meta = previewing
+                index = batch.pages.indexOf(previewing).coerceAtLeast(0),
+                version = previewRefresh,
+                busy = capturing,
+                loadBitmap = ::loadPreviewBitmap,
+                onIndexChange = { i ->
+                    batch.pages.getOrNull(i)?.let { previewId = it.id }
+                },
+                onBack = { previewId = null },
+                onAdjust = { meta ->
+                    previewId = null
+                    croppingId = meta.id
+                },
+                onRotate = { rotatePage(it.id) },
+                onFilter = { meta, mode -> setPageFilter(meta.id, mode) },
+                onDelete = { meta ->
                     scope.launch(Dispatchers.IO) { pageStore.delete(meta) }
                     batch = batch.remove(meta.id)
                     previewId = null

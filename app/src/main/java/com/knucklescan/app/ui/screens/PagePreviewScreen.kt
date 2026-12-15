@@ -11,15 +11,25 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
+import com.knucklescan.app.data.PageMeta
 import com.knucklescan.app.ui.components.RowIconButton
 import com.knucklescan.app.ui.components.SegmentedControl
 import com.knucklescan.app.ui.components.ToolButton
@@ -29,25 +39,47 @@ import com.knucklescan.app.ui.icons.Delete
 import com.knucklescan.app.ui.icons.Rotate
 import com.knucklescan.scanner.ColorMode
 
-// Page preview: the processed page large, with its mode and crop state.
-// From here the user adjusts the crop, deletes the page, or goes back
-// to the batch. Export stays at batch level.
+// One page in the preview pager: processed bitmap with its title,
+// filter state and actions. The bitmap is decoded on demand per page.
+data class PreviewPage(
+    val meta: PageMeta,
+    val title: String,
+    val subtitle: String,
+    val filter: ColorMode,
+)
 
+// Page preview: swipe sideways to move between pages, pinch to zoom.
+// Every tool carries a caption; the filter is an explicit strip.
 @Composable
 fun PagePreviewScreen(
-    image: Bitmap?,
-    title: String,
-    meta: String,
-    filter: ColorMode,
+    pages: List<PreviewPage>,
+    index: Int,
+    version: Int,
     busy: Boolean,
+    loadBitmap: suspend (PageMeta) -> Bitmap?,
+    onIndexChange: (Int) -> Unit,
     onBack: () -> Unit,
-    onAdjust: () -> Unit,
-    onRotate: () -> Unit,
-    onFilter: (ColorMode) -> Unit,
-    onDelete: () -> Unit,
+    onAdjust: (PageMeta) -> Unit,
+    onRotate: (PageMeta) -> Unit,
+    onFilter: (PageMeta, ColorMode) -> Unit,
+    onDelete: (PageMeta) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     BackHandler(onBack = onBack)
+    val pagerState = rememberPagerState(
+        initialPage = index.coerceIn(0, (pages.size - 1).coerceAtLeast(0)),
+        pageCount = { pages.size },
+    )
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.currentPage }.collect { onIndexChange(it) }
+    }
+    LaunchedEffect(index) {
+        if (index in 0 until pages.size && pagerState.currentPage != index) {
+            pagerState.scrollToPage(index)
+        }
+    }
+    val current = pages.getOrNull(pagerState.currentPage)
+
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Row(
             Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 8.dp),
@@ -55,35 +87,26 @@ fun PagePreviewScreen(
         ) {
             RowIconButton(Close, "Back to pages", onBack)
             Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleMedium)
                 Text(
-                    meta,
+                    current?.title ?: "",
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Text(
+                    current?.subtitle ?: "",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
-        Box(
-            Modifier.weight(1f).fillMaxWidth().background(Color.Black),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (image != null) {
-                Image(
-                    bitmap = image.asImageBitmap(),
-                    contentDescription = title,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize().padding(8.dp),
-                )
-            } else {
-                Text(
-                    "Loading…",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White,
-                )
-            }
+        HorizontalPager(
+            state = pagerState,
+            key = { pages[it].meta.id },
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) { page ->
+            val item = pages[page]
+            ZoomablePageImage(meta = item.meta, version = version, loadBitmap = loadBitmap)
         }
-        // Every tool carries a caption, and the filter is an explicit
-        // Color / Gray / B&W strip instead of a mystery cycling icon.
         Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
             Text(
                 "Filter",
@@ -93,7 +116,7 @@ fun PagePreviewScreen(
             )
             SegmentedControl(
                 options = ColorMode.entries,
-                selected = filter,
+                selected = current?.filter ?: ColorMode.COLOR,
                 label = {
                     when (it) {
                         ColorMode.COLOR -> "Color"
@@ -102,8 +125,11 @@ fun PagePreviewScreen(
                         ColorMode.ORIGINAL -> "Original"
                     }
                 },
-                onSelect = onFilter,
-                enabled = !busy,
+                onSelect = { mode ->
+                    val meta = current?.meta
+                    if (meta != null) onFilter(meta, mode)
+                },
+                enabled = !busy && current != null,
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
             )
             Row(
@@ -111,10 +137,68 @@ fun PagePreviewScreen(
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ToolButton(Rotate, "Rotate", onRotate, enabled = !busy)
-                ToolButton(Crop, "Adjust", onAdjust, enabled = !busy, emphasized = true)
-                ToolButton(Delete, "Delete", onDelete)
+                ToolButton(
+                    Rotate,
+                    "Rotate",
+                    { current?.meta?.let(onRotate) },
+                    enabled = !busy && current != null,
+                )
+                ToolButton(
+                    Crop,
+                    "Adjust",
+                    { current?.meta?.let(onAdjust) },
+                    enabled = !busy && current != null,
+                    emphasized = true,
+                )
+                ToolButton(
+                    Delete,
+                    "Delete",
+                    { current?.meta?.let(onDelete) },
+                    enabled = current != null,
+                )
             }
+        }
+    }
+}
+
+// Decodes one processed page on demand and shows it centered.
+// Zoom and pan land in the next commit; this one only pages and loads.
+@Composable
+private fun ZoomablePageImage(
+    meta: PageMeta,
+    version: Int,
+    loadBitmap: suspend (PageMeta) -> Bitmap?,
+) {
+    var bitmap by remember(meta.id) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(meta, version) {
+        bitmap?.recycle()
+        bitmap = null
+        bitmap = loadBitmap(meta)
+    }
+    DisposableEffect(meta.id) {
+        onDispose {
+            bitmap?.recycle()
+            bitmap = null
+        }
+    }
+    Box(
+        Modifier.fillMaxSize().background(Color.Black),
+        contentAlignment = Alignment.Center,
+    ) {
+        val image = bitmap
+        if (image != null) {
+            Image(
+                bitmap = image.asImageBitmap(),
+                contentDescription = "Page",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize().padding(8.dp),
+            )
+        } else {
+            Text(
+                "Loading…",
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.White,
+            )
         }
     }
 }
