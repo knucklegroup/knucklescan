@@ -8,7 +8,7 @@
   <strong>A private, on-device document scanner for Android.</strong><br />
   It captures pages with the camera and corrects perspective.
   It exports multi-page PDFs and JPEGs.
-  It also includes OCR, searchable documents, annotations, semantic search, and self-hosted sync.
+  It also includes OCR, annotations, semantic search, and self-hosted sync.
 </p>
 
 <p align="center">
@@ -20,7 +20,19 @@
 
 ---
 
-## Features
+## Privacy first
+
+Your documents never leave your phone. Detection, warping, OCR, embeddings,
+and export all run on the device. Only the files you choose to move leave it:
+
+- Language models and translation data you explicitly download
+- Backups you send to your own WebDAV or S3 server
+- Files you share or upload somewhere else
+
+It ships with no analytics, crash-reporting, or advertising SDKs.
+Credentials stay in app-private storage.
+
+## What it does
 
 ### Capture
 
@@ -28,45 +40,33 @@
 - Volume-button capture, keep-scanning batch mode, portrait pipeline
 - Manual quad adjustment with pinch zoom and 90° rotation
 
-### Page processing
+### Process
 
 - FairScan perspective warp, automatic cropping and enhancement filters
 - Text-line deskew with a per-page Deskew / Undeskew toggle
 - Color, gray and high-contrast black & white pipelines
 - Spot cleanup (eyedropper, zoom, opacity) and ink annotations with a custom color wheel
 
-### Library and export
+### Organize and export
 
-- Multi-page batches, swipe-to-delete with 10 s undo, tags and folders
+- Multi-page batches with swipe-to-delete and 10 s undo, tags and folders
 - Lossless-quality PDF and JPEG 100 export, searchable PDFs
 - Password protection, annotations and signatures
 
-### Offline intelligence
+### Understand, still offline
 
 - On-device OCR with downloadable language packs
 - Semantic search ("related by meaning"), summarization, translation, comparison
 - Receipt extraction, smart naming, automated rules
 
-### Self-hosted sync (opt-in)
+### Back up, only if you ask
 
 - WebDAV and S3-compatible remote backup with a connection status badge
 - There is no account and no vendor cloud. Backups go to your own server.
 
-## Privacy
+## How a page flows
 
-Everything runs on the device: detection, warping, OCR, embeddings and export.
-Nothing leaves the phone except:
-
-- OCR language models and translation data, only when you explicitly download them
-- Files you send to your own configured WebDAV or S3 backup
-- Files you explicitly share or upload somewhere else
-
-No analytics, crash-reporting or advertising SDKs. Credentials stay in
-app-private storage.
-
-## Pipeline
-
-Every page goes through the FairScan segmentation order:
+Every page passes through the FairScan segmentation order:
 
 1. `DocumentSegmentation.findDocumentCorners` (CETR decoder, NumPy path on JVM)
 2. `DocumentDetection.extractDocument` (warp to `EstimatedDimensions`)
@@ -74,7 +74,17 @@ Every page goes through the FairScan segmentation order:
 4. `Enhancement` (CLAHE Lab, white balance, flattening)
 5. `Ocr` / `BitonalPacking` / `PdfExporter`
 
-## Modules and SDK
+## Build it yourself
+
+You need JDK 21, the Android SDK, and a device or emulator on Android 9 or later.
+
+```bash
+export JAVA_HOME=$HOME/.gradle/jdks/eclipse_adoptium-21-amd64-linux.2  # JDK 21
+./gradlew :scanner:test :app:testDebugUnitTest :app:assembleDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+## Code layout
 
 - `:scanner` is a pure-JVM port of the FairScan core (`DocumentSegmentation`,
   `Perspective`, `PostProcessing`, `SkewCorrection`). It is published to
@@ -88,21 +98,14 @@ scanner/src/test/kotlin/...                      # JVM contract tests
 app/src/main/java/com/knucklescan/app/           # Android app
 ```
 
-## Local build
+## Project status
 
-```bash
-export JAVA_HOME=$HOME/.gradle/jdks/eclipse_adoptium-21-amd64-linux.2  # JDK 21
-./gradlew :scanner:test :app:testDebugUnitTest :app:assembleDebug
-adb install -r app/build/outputs/apk/debug/app-debug.apk
-```
-
-## Roadmap
-
-- [x] Phase 1: core scanner with capture, warp, enhance, multi-page, export, OCR
-- [x] Phase 2: professional use with searchable PDFs, annotations, library, compression, password protection, self-hosted sync
-- [x] Phase 3: intelligence with recognition, naming, semantic search, summarization, receipts, translation, comparison, workflows
-- [ ] Phase 3 remaining: PDF chat
-- [ ] Phase 4: ecosystem with web/desktop clients, team workspaces, public API/SDK
+| Phase | Status | Contents |
+|---|---|---|
+| 1. Core scanner | Done | Capture, warp, enhance, multi-page, export, OCR |
+| 2. Professional | Done | Searchable PDFs, annotations, library, compression, password protection, self-hosted sync |
+| 3. Intelligence | Done, except PDF chat | Recognition, naming, semantic search, summarization, receipts, translation, comparison, workflows |
+| 4. Ecosystem | Planned | Web and desktop clients, team workspaces, public API and SDK |
 
 ## Credits
 
