@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -603,6 +604,46 @@ private fun DocCard(
     }
 }
 
+/** Document row: filename on its own full-width line, meta plus actions below. */
+@Composable
+private fun DocRow(
+    doc: DocMeta,
+    onOpen: () -> Unit,
+    trailing: @Composable RowScope.() -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpen)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        Text(
+            text = doc.name,
+            style = MaterialTheme.typography.bodyLarge,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(2.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = "${doc.pageCount} pages · ${formatDate(doc.updatedMs)}${tagLine(doc)}",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+            ) {
+                trailing()
+            }
+        }
+    }
+    Divider(color = MaterialTheme.colorScheme.outline)
+}
+
 @Composable
 private fun FolderCard(
     folder: FolderMeta,
@@ -703,10 +744,9 @@ private fun LazyGridScope.DocsSection(
                     }
                 },
             ) {
-                ContentRow(
-                    title = doc.name,
-                    meta = "${doc.pageCount} pages · ${formatDate(doc.updatedMs)}${tagLine(doc)}",
-                    leading = { Icon(FileText, contentDescription = null) },
+                DocRow(
+                    doc = doc,
+                    onOpen = { onOpen(doc) },
                     trailing = {
                         FavoriteButton(doc.favorite, { onToggleFavorite(doc.id) })
                         RowIconButton(Tag, "Edit tags", { onEditTags(doc.id) })
@@ -721,7 +761,6 @@ private fun LazyGridScope.DocsSection(
                         RowIconButton(Upload, "Send to remote backup", { onSendRemote(doc.id) })
                         RowIconButton(Next, "Open document", { onOpen(doc) })
                     },
-                    onClick = { onOpen(doc) },
                 )
             }
         }
