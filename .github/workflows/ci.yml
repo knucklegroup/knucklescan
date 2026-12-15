@@ -19,8 +19,13 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      # ubuntu runners already ship the Android SDK. The setup-android action
+      # fails here because it asks sdkmanager for the retired "tools" package,
+      # so install only the two packages this build needs instead.
+      - name: Install Android packages
+        run: |
+          yes | sdkmanager --licenses > /dev/null
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
