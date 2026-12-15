@@ -47,14 +47,16 @@ jobs:
       - name: Verify signature
         run: |
           : "${ANDROID_HOME:=/usr/local/lib/android/sdk}"
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs \
-            app/build/outputs/apk/release/app-release.apk
+          for apk in app/build/outputs/apk/release/*.apk; do
+            "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk"
+          done
+          ls -la app/build/outputs/apk/release/
 
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release create "$GITHUB_REF_NAME" \
-            app/build/outputs/apk/release/app-release.apk \
+            app/build/outputs/apk/release/*.apk \
             --title "$GITHUB_REF_NAME" \
-            --notes "Private, on-device document scanner for Android. Capture, warp, enhance, multi-page PDF and JPEG export, OCR, annotations, semantic search, and self-hosted WebDAV and S3 backup. Everything runs on the device. See planning/ROADMAP.md for the full phase list."
+            --notes "Private, on-device document scanner for Android. Capture, warp, enhance, multi-page PDF and JPEG export, OCR, annotations, semantic search, and self-hosted WebDAV and S3 backup. Everything runs on the device. Pick the APK for your phone: arm64-v8a on any modern device, armeabi-v7a on old 32-bit ones. See planning/ROADMAP.md for the full phase list."

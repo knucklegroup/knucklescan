@@ -92,6 +92,17 @@ android {
         }
     }
 
+    // One APK per ABI: phones only need arm64-v8a (or armeabi-v7a on old
+    // 32-bit devices). Shipping x86/x86_64 emulator ABIs quadrupled the APK.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a")
+            isUniversalApk = false
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11
