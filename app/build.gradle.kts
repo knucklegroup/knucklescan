@@ -1,0 +1,127 @@
+import java.net.URL
+import org.gradle.api.DefaultTask
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.provider.Property
+import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.TaskAction
+
+abstract class DownloadAssetFileTask : DefaultTask() {
+    @get:Input
+    abstract val fileUrl: Property<String>
+
+    @get:Input
+    abstract val relativePath: Property<String>
+
+    @get:OutputDirectory
+    abstract val outputDirectory: DirectoryProperty
+
+    @TaskAction
+    fun download() {
+        val outputFile = outputDirectory.file(relativePath.get()).get().asFile
+        if (!outputFile.exists()) {
+            println("Downloading ${relativePath.get()} from ${fileUrl.get()}")
+            outputFile.parentFile.mkdirs()
+            URL(fileUrl.get()).openStream().use { input ->
+                outputFile.outputStream().use { output -> input.copyTo(output) }
+            }
+        } else {
+            println("Asset already present: ${outputFile.absolutePath}")
+        }
+    }
+}
+
+val downloadSegmentationModel = tasks.register<DownloadAssetFileTask>("downloadSegmentationModel") {
+    fileUrl.set("https://github.com/pynicolas/fairscan-segmentation-model/releases/download/v1.2.0/fairscan-segmentation-model.tflite")
+    relativePath.set("fairscan-segmentation-model.tflite")
+    outputDirectory.set(layout.buildDirectory.dir("generated/assets/model"))
+}
+
+val downloadTessData = tasks.register<DownloadAssetFileTask>("downloadTessData") {
+    fileUrl.set("https://cdn.jsdelivr.net/gh/tesseract-ocr/tessdata_fast@main/eng.traineddata")
+    relativePath.set("tessdata/eng.traineddata")
+    outputDirectory.set(layout.buildDirectory.dir("generated/assets/ocr"))
+}
+
+plugins {
+    alias(libs.plugins.androidApplication)
+    alias(libs.plugins.jetbrainsKotlinAndroid)
+    alias(libs.plugins.kotlinCompose)
+    alias(libs.plugins.kotlinSerialization)
+}
+
+android {
+    namespace = "com.knucklescan.app"
+    compileSdk = 35
+
+    defaultConfig {
+        applicationId = "com.knucklescan.app"
+        minSdk = 26
+        targetSdk = 35
+        versionCode = 1
+        versionName = "0.1.0"
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix = ".debug"
+        }
+        release {
+            isMinifyEnabled = false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_11
+        targetCompatibility = JavaVersion.VERSION_11
+    }
+    kotlin {
+        compilerOptions {
+            jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11)
+        }
+    }
+    buildFeatures {
+        compose = true
+    }
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
+}
+
+androidComponents {
+    onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(
+            downloadSegmentationModel,
+            DownloadAssetFileTask::outputDirectory,
+        )
+        variant.sources.assets?.addGeneratedSourceDirectory(
+            downloadTessData,
+            DownloadAssetFileTask::outputDirectory,
+        )
+    }
+}
+
+dependencies {
+    implementation(project(":scanner")) {
+        exclude(group = "org.openpnp", module = "opencv")
+    }
+
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.activity.compose)
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.ui)
+    implementation(libs.androidx.ui.graphics)
+    implementation(libs.androidx.material3)
+    implementation(libs.androidx.camera.core)
+    implementation(libs.androidx.camera.camera2)
+    implementation(libs.androidx.camera.lifecycle)
+    implementation(libs.androidx.camera.view)
+    implementation(libs.litert)
+    implementation(libs.litert.support)
+    implementation(libs.opencv.android)
+    implementation(libs.tesseract)
+    implementation(libs.kotlinx.serialization.json)
+}

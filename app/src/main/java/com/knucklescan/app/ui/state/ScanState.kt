@@ -1,0 +1,56 @@
+package com.knucklescan.app.ui.state
+
+import com.knucklescan.app.data.PageMeta
+import com.knucklescan.app.data.toQuad
+import com.knucklescan.scanner.ColorMode
+
+// Pure-Kotlin UI state. Batch entries are the persisted PageMeta records,
+// so the UI, storage, and export all share one model.
+
+data class BatchState(
+    val pages: List<PageMeta> = emptyList(),
+    val selectedId: Long? = null,
+) {
+    val selected: PageMeta? get() = pages.firstOrNull { it.id == selectedId }
+    val count: Int get() = pages.size
+}
+
+fun BatchState.add(page: PageMeta): BatchState =
+    copy(pages = pages + page, selectedId = page.id)
+
+fun BatchState.remove(id: Long): BatchState {
+    val remaining = pages.filterNot { it.id == id }
+    val selected = if (selectedId == id) remaining.lastOrNull()?.id else selectedId
+    return copy(pages = remaining, selectedId = selected)
+}
+
+fun BatchState.update(id: Long, transform: (PageMeta) -> PageMeta): BatchState =
+    copy(pages = pages.map { if (it.id == id) transform(it) else it })
+
+fun BatchState.clear(): BatchState = copy(pages = emptyList(), selectedId = null)
+
+fun PageMeta.colorMode(): ColorMode = try {
+    ColorMode.valueOf(colorMode)
+} catch (_: IllegalArgumentException) {
+    ColorMode.COLOR
+}
+
+/** Short human description for list rows, e.g. "Color · cropped". */
+fun PageMeta.describe(): String {
+    val detected = if (toQuad() != null) "cropped" else "full frame"
+    return when (colorMode()) {
+        ColorMode.COLOR -> "Color"
+        ColorMode.GRAYSCALE -> "Gray"
+        ColorMode.BLACK_AND_WHITE -> "B&W"
+        ColorMode.ORIGINAL -> "Original"
+    } + " · $detected"
+}
+
+enum class ExportFormat { PDF, JPEG }
+
+data class ExportOptions(
+    val format: ExportFormat = ExportFormat.PDF,
+    val fileName: String = "scan",
+    /** Adds the OCR text layer (Phase 1: basic on-device OCR). */
+    val ocrEnabled: Boolean = true,
+)

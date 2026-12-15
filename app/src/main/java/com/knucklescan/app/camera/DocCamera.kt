@@ -1,0 +1,99 @@
+package com.knucklescan.app.camera
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.os.SystemClock
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageCapture
+import androidx.camera.core.ImageCaptureException
+import androidx.camera.core.ImageProxy
+import androidx.camera.view.CameraController
+import androidx.camera.view.LifecycleCameraController
+import androidx.camera.view.PreviewView
+import androidx.lifecycle.LifecycleOwner
+import java.util.concurrent.Executor
+
+/**
+ * Back-camera controller: preview, still capture, and throttled live frames
+ * for the segmentation overlay. Preview is always on; capture and analysis
+ * are enabled explicitly.
+ */
+class DocCamera(context: Context) {
+    private val app = context.applicationContext
+    private var bound = false
+    private val controller = LifecycleCameraController(app).apply {
+        cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
+        setEnabledUseCases(
+            CameraController.IMAGE_CAPTURE or CameraController.IMAGE_ANALYSIS,
+        )
+    }
+
+    fun newPreview(): PreviewView = PreviewView(app).apply {
+        controller = this@DocCamera.controller
+        scaleType = PreviewView.ScaleType.FILL_CENTER
+    }
+
+    fun bind(owner: LifecycleOwner) {
+        if (!bound) {
+            controller.bindToLifecycle(owner)
+            bound = true
+        }
+    }
+
+    fun unbind() {
+        if (bound) {
+            controller.unbind()
+            bound = false
+        }
+    }
+
+    fun takePhoto(
+        executor: Executor,
+        onPhoto: (Bitmap) -> Unit,
+        onError: (Throwable) -> Unit,
+    ) {
+        controller.takePicture(
+            executor,
+            object : ImageCapture.OnImageCapturedCallback() {
+                override fun onCaptureSuccess(image: ImageProxy) {
+                    try {
+                        onPhoto(image.toRgbBitmap())
+                    } catch (t: Throwable) {
+                        onError(t)
+                    } finally {
+                        image.close()
+                    }
+                }
+
+                override fun onError(exception: ImageCaptureException) {
+                    onError(exception)
+                }
+            },
+        )
+    }
+
+    /** Live frames, at most one every [throttleMs], converted off the analyzer thread. */
+    fun analyze(executor: Executor, throttleMs: Long, onFrame: (Bitmap) -> Unit) {
+        var last = 0L
+        controller.setImageAnalysisAnalyzer(
+            executor,
+            ImageAnalysis.Analyzer { image ->
+                try {
+                    val now = SystemClock.uptimeMillis()
+                    if (now - last >= throttleMs) {
+                        last = now
+                        onFrame(image.toRgbBitmap())
+                    }
+                } catch (_: Exception) {
+                } finally {
+                    image.close()
+                }
+            },
+        )
+    }
+
+    fun clearAnalyzer() {
+        controller.clearImageAnalysisAnalyzer()
+    }
+}

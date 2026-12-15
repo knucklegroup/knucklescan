@@ -1,0 +1,192 @@
+package com.knucklescan.app.ui.icons
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.unit.dp
+
+// Filled 24dp icons in the Tabler filled spirit: solid silhouettes, 2dp
+// geometry, no strokes, no emoji. Final art should be imported from the
+// Tabler `*-filled.svg` set (MIT); see app/README.md. These placeholders
+// keep the same slots, sizes, and monochrome fill so the swap is 1:1.
+private fun filledIcon(name: String, block: ImageVector.Builder.() -> Unit): ImageVector =
+    ImageVector.Builder(
+        name = name,
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f,
+    ).apply(block).build()
+
+private fun ImageVector.Builder.rect(x1: Float, y1: Float, x2: Float, y2: Float) {
+    path(fill = SolidColor(Color.Black)) {
+        moveTo(x1, y1)
+        lineTo(x2, y1)
+        lineTo(x2, y2)
+        lineTo(x1, y2)
+        close()
+    }
+}
+
+/** Four viewfinder corners. */
+val ScanCorners: ImageVector by lazy {
+    filledIcon("ScanCorners") {
+        path(fill = SolidColor(Color.Black)) {
+            moveTo(3f, 9f); lineTo(3f, 3f); lineTo(9f, 3f); lineTo(9f, 5f)
+            lineTo(5f, 5f); lineTo(5f, 9f); close()
+            moveTo(15f, 3f); lineTo(21f, 3f); lineTo(21f, 9f); lineTo(19f, 9f)
+            lineTo(19f, 5f); lineTo(15f, 5f); close()
+            moveTo(21f, 15f); lineTo(21f, 21f); lineTo(15f, 21f); lineTo(15f, 19f)
+            lineTo(19f, 19f); lineTo(19f, 15f); close()
+            moveTo(9f, 21f); lineTo(3f, 21f); lineTo(3f, 15f); lineTo(5f, 15f)
+            lineTo(5f, 19f); lineTo(9f, 19f); close()
+        }
+    }
+}
+
+/** Solid shutter disc. */
+val Capture: ImageVector by lazy {
+    filledIcon("Capture") {
+        path(fill = SolidColor(Color.Black)) {
+            moveTo(21f, 12f); lineTo(18.4f, 18.4f); lineTo(12f, 21f)
+            lineTo(5.6f, 18.4f); lineTo(3f, 12f); lineTo(5.6f, 5.6f)
+            lineTo(12f, 3f); lineTo(18.4f, 5.6f); close()
+        }
+    }
+}
+
+/** Crop: two corners crossed by full-bleed guides. */
+val Crop: ImageVector by lazy {
+    filledIcon("Crop") {
+        path(fill = SolidColor(Color.Black)) {
+            moveTo(3f, 9f); lineTo(3f, 3f); lineTo(9f, 3f); lineTo(9f, 5f)
+            lineTo(5f, 5f); lineTo(5f, 9f); close()
+            moveTo(21f, 15f); lineTo(21f, 21f); lineTo(15f, 21f); lineTo(15f, 19f)
+            lineTo(19f, 19f); lineTo(19f, 15f); close()
+        }
+        rect(11f, 2f, 13f, 22f)
+        rect(2f, 11f, 22f, 13f)
+    }
+}
+
+/** Stacked pages: outlined back sheet, solid front sheet. */
+val Pages: ImageVector by lazy {
+    filledIcon("Pages") {
+        path(
+            fill = SolidColor(Color.Black),
+            pathFillType = androidx.compose.ui.graphics.PathFillType.EvenOdd,
+        ) {
+            moveTo(7f, 2f); lineTo(21f, 2f); lineTo(21f, 16f); lineTo(19f, 16f)
+            lineTo(19f, 4f); lineTo(7f, 4f); close()
+        }
+        rect(3f, 8f, 17f, 22f)
+    }
+}
+
+/** Folder with tab. */
+val Folder: ImageVector by lazy {
+    filledIcon("Folder") {
+        path(fill = SolidColor(Color.Black)) {
+            moveTo(2f, 6f); lineTo(9f, 6f); lineTo(11f, 8f); lineTo(22f, 8f)
+            lineTo(22f, 19f); lineTo(2f, 19f); close()
+        }
+    }
+}
+
+/** Document with three text lines. */
+val FileText: ImageVector by lazy {
+    filledIcon("FileText") {
+        path(
+            fill = SolidColor(Color.Black),
+            pathFillType = androidx.compose.ui.graphics.PathFillType.EvenOdd,
+        ) {
+            moveTo(6f, 2f); lineTo(14f, 2f); lineTo(18f, 6f); lineTo(18f, 22f)
+            lineTo(6f, 22f); close()
+            moveTo(8f, 4f); lineTo(8f, 20f); lineTo(16f, 20f); lineTo(16f, 8f)
+            lineTo(12f, 8f); lineTo(12f, 4f); close()
+        }
+        rect(10f, 11f, 14f, 13f)
+        rect(10f, 14f, 14f, 16f)
+        rect(10f, 17f, 13f, 19f)
+    }
+}
+
+/** Tag pointing right, punched hole. */
+val Tag: ImageVector by lazy {
+    filledIcon("Tag") {
+        path(
+            fill = SolidColor(Color.Black),
+            pathFillType = androidx.compose.ui.graphics.PathFillType.EvenOdd,
+        ) {
+            moveTo(2f, 4f); lineTo(12f, 4f); lineTo(20f, 12f); lineTo(12f, 20f)
+            lineTo(2f, 20f); close()
+            moveTo(6f, 10f); lineTo(8f, 10f); lineTo(8f, 12f); lineTo(6f, 12f); close()
+        }
+    }
+}
+
+/** Upload tray with rising arrow. */
+val Export: ImageVector by lazy {
+    filledIcon("Export") {
+        path(fill = SolidColor(Color.Black)) {
+            moveTo(11f, 3f); lineTo(13f, 3f); lineTo(13f, 13f); lineTo(11f, 13f); close()
+            moveTo(7f, 8f); lineTo(12f, 3f); lineTo(17f, 8f); lineTo(17f, 10f)
+            lineTo(12f, 5.5f); lineTo(7f, 10f); close()
+        }
+        rect(3f, 15f, 21f, 17f)
+        rect(3f, 17f, 5f, 21f)
+        rect(19f, 17f, 21f, 21f)
+        rect(3f, 19f, 21f, 21f)
+    }
+}
+
+/** Heavy check mark. */
+val Check: ImageVector by lazy {
+    filledIcon("Check") {
+        path(fill = SolidColor(Color.Black)) {
+            moveTo(10f, 17f); lineTo(4.5f, 11.5f); lineTo(3f, 13f); lineTo(10f, 20f)
+            lineTo(21f, 6.5f); lineTo(19.5f, 5f); close()
+        }
+    }
+}
+
+/** Close cross. */
+val Close: ImageVector by lazy {
+    filledIcon("Close") {
+        path(fill = SolidColor(Color.Black)) {
+            moveTo(5f, 4f); lineTo(7f, 4f); lineTo(12f, 9f); lineTo(17f, 4f)
+            lineTo(19f, 4f); lineTo(14f, 12f); lineTo(19f, 20f); lineTo(17f, 20f)
+            lineTo(12f, 15f); lineTo(7f, 20f); lineTo(5f, 20f); lineTo(10f, 12f); close()
+        }
+    }
+}
+
+/** Trash bin. */
+val Delete: ImageVector by lazy {
+    filledIcon("Delete") {
+        rect(4f, 5f, 20f, 7f)
+        rect(10f, 3f, 14f, 5f)
+        path(fill = SolidColor(Color.Black)) {
+            moveTo(6f, 7f); lineTo(18f, 7f); lineTo(17f, 21f); lineTo(7f, 21f); close()
+        }
+    }
+}
+
+/** Forward chevron. */
+val Next: ImageVector by lazy {
+    filledIcon("Next") {
+        path(fill = SolidColor(Color.Black)) {
+            moveTo(9f, 4f); lineTo(11f, 4f); lineTo(18f, 12f); lineTo(11f, 20f)
+            lineTo(9f, 20f); lineTo(14.5f, 12f); close()
+        }
+    }
+}
+
+/** Plus for adding a page or document. */
+val Plus: ImageVector by lazy {
+    filledIcon("Plus") {
+        rect(11f, 4f, 13f, 20f)
+        rect(4f, 11f, 20f, 13f)
+    }
+}
