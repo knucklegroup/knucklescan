@@ -201,20 +201,15 @@ val Back: ImageVector by lazy {
     }
 }
 
-/** Clockwise circular arrow: solid band with a solid head, fully filled. */
+/** Clockwise turn arrow: thick corner shaft with a solid head, lines only. */
 val Rotate: ImageVector by lazy {
     filledIcon("Rotate") {
-        // Band: outer r=8.5, inner r=5 around (12,12), 310 degrees with
-        // the gap at the top; the head sits at the leading (right) end.
+        // Shaft runs right along the top, turns down at the right end.
+        rect(5f, 5f, 15f, 8f)
+        rect(12f, 5f, 15f, 15f)
+        // Head points down, ending the clockwise turn.
         path(fill = SolidColor(Color.Black)) {
-            moveTo(15.59f, 4.30f)
-            arcTo(8.5f, 8.5f, 0f, true, true, 8.41f, 4.30f)
-            lineTo(9.89f, 7.47f)
-            arcTo(5f, 5f, 0f, true, false, 14.11f, 7.47f)
-            close()
-        }
-        path(fill = SolidColor(Color.Black)) {
-            moveTo(17.3f, 4f); lineTo(12.28f, 3.86f); lineTo(13.98f, 0.24f); close()
+            moveTo(13.5f, 20.5f); lineTo(17.5f, 14.5f); lineTo(9.5f, 14.5f); close()
         }
     }
 }
