@@ -24,4 +24,3 @@ dependencyResolutionManagement {
 rootProject.name = "knucklescan"
 include(":scanner")
 include(":app")
-include(":desktop")
