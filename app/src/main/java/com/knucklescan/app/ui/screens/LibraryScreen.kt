@@ -36,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.knucklescan.app.data.DocMeta
 import com.knucklescan.app.data.FolderMeta
@@ -43,7 +44,10 @@ import com.knucklescan.app.ui.components.ContentRow
 import com.knucklescan.app.ui.components.EmptyState
 import com.knucklescan.app.ui.components.PrimaryButton
 import com.knucklescan.app.ui.components.RowIconButton
+import com.knucklescan.app.ui.icons.Adjustments
+import com.knucklescan.app.ui.icons.Cloud
 import com.knucklescan.app.ui.icons.Delete
+import com.knucklescan.app.ui.icons.Settings
 import com.knucklescan.app.ui.icons.FileText
 import com.knucklescan.app.ui.icons.Compare
 import com.knucklescan.app.ui.icons.Folder
@@ -57,6 +61,7 @@ import com.knucklescan.app.ui.icons.Search
 import com.knucklescan.app.ui.icons.Star
 import com.knucklescan.app.ocr.TranslationService
 import com.knucklescan.app.ui.icons.Tag
+import com.knucklescan.app.ui.state.SyncStatus
 import com.knucklescan.app.ui.icons.Summary
 import com.knucklescan.app.ui.icons.Translate
 import com.knucklescan.app.ui.icons.Upload
@@ -115,6 +120,8 @@ fun LibraryScreen(
     onNewScan: () -> Unit,
     onRules: () -> Unit,
     onSettings: () -> Unit,
+    onBackup: () -> Unit = {},
+    syncStatus: SyncStatus = SyncStatus.NOT_CONNECTED,
     modifier: Modifier = Modifier,
 ) {
     var showNewFolder by remember { mutableStateOf(false) }
@@ -137,6 +144,21 @@ fun LibraryScreen(
             }
     }
     val counts = remember(docs) { docs.groupBy { it.folderId }.mapValues { it.value.size } }
+    val backupTint = when (syncStatus) {
+        SyncStatus.SYNCED -> Color(0xFF66BB6A)
+        SyncStatus.UNSYNCED -> Color(0xFFF9A625)
+        SyncStatus.NOT_CONNECTED -> Color(0xFFC62828)
+    }
+    val backupDescription = when (syncStatus) {
+        SyncStatus.SYNCED -> "Backup (synced)"
+        SyncStatus.UNSYNCED -> "Backup (unsynced)"
+        SyncStatus.NOT_CONNECTED -> "Backup (not connected)"
+    }
+    val statusShort = when (syncStatus) {
+        SyncStatus.SYNCED -> "Synced"
+        SyncStatus.UNSYNCED -> "Unsynced"
+        SyncStatus.NOT_CONNECTED -> "Not Connected"
+    }
     val visibleIds = remember(visibleDocs) { visibleDocs.map { it.id }.toSet() }
     val relatedVisible = remember(related, visibleIds, currentFolderId, query) {
         if (query.isBlank()) emptyList()
@@ -157,8 +179,20 @@ fun LibraryScreen(
                 color = MaterialTheme.colorScheme.onBackground,
             )
             Spacer(Modifier.weight(1f))
-            TextButton(onClick = onRules) { Text("Rules") }
-            TextButton(onClick = onSettings) { Text("Settings") }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.clickable(onClick = onBackup).padding(vertical = 8.dp),
+            ) {
+                Icon(Cloud, contentDescription = backupDescription, tint = backupTint)
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    statusShort,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = backupTint,
+                )
+            }
+            RowIconButton(Adjustments, "Rules", onRules)
+            RowIconButton(Settings, "Settings", onSettings)
         }
         OutlinedTextField(
             value = query,

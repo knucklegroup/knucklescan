@@ -72,6 +72,7 @@ import com.knucklescan.app.ui.screens.SettingsScreen
 import com.knucklescan.app.pdf.PdfTools
 import com.knucklescan.app.pdf.parsePageRanges
 import com.knucklescan.app.MainActivity
+import com.knucklescan.app.ui.state.SyncStatus
 import com.knucklescan.app.ui.state.BatchState
 import com.knucklescan.app.ui.state.ExportFormat
 import com.knucklescan.app.ui.state.ExportOptions
@@ -129,6 +130,28 @@ fun ScanNav(modifier: Modifier = Modifier) {
     var showRemote by remember { mutableStateOf(false) }
     var remoteBusy by remember { mutableStateOf(false) }
     var remoteResult by remember { mutableStateOf<String?>(null) }
+    var remoteFiles by remember { mutableStateOf(listOf<String>()) }
+    var remoteFilesBusy by remember { mutableStateOf(false) }
+
+    fun refreshRemoteFiles() {
+        if (remoteFilesBusy) return
+        remoteFilesBusy = true
+        scope.launch(Dispatchers.IO) {
+            val listed = try {
+                remoteStore.listRemote(remote) ?: emptyList()
+            } catch (_: Exception) {
+                emptyList()
+            }
+            withContext(Dispatchers.Main) {
+                remoteFiles = listed
+                remoteFilesBusy = false
+            }
+        }
+    }
+
+    LaunchedEffect(showRemote) {
+        if (showRemote && remote.endpoint.isNotBlank()) refreshRemoteFiles()
+    }
     val rulesStore = remember { RulesStore(context) }
     val signatureStore = remember { SignatureStore(context) }
     var previewNotice by remember { mutableStateOf<String?>(null) }
@@ -245,6 +268,8 @@ fun ScanNav(modifier: Modifier = Modifier) {
                 val mime = if (doc.isPdf) "application/pdf" else "image/jpeg"
                 val failed = remoteStore.upload(remote, doc.name, bytes, mime)
                 libraryNotice = failed ?: "Sent ${doc.name}"
+                remote = remoteStore.load()
+                syncDirty = failed != null
                 refreshLibrary()
             } catch (e: Exception) {
                 libraryNotice = "Send failed: ${e.message}"
@@ -257,16 +282,27 @@ fun ScanNav(modifier: Modifier = Modifier) {
     /** Auto-sends fresh exports when the remote switch is on. */
     suspend fun autoSendRemote(exported: List<DocMeta>) = withContext(Dispatchers.IO) {
         if (!remote.autoSend) return@withContext
+        var anySent = false
+        var anyFailed = false
         for (doc in exported) {
             try {
                 val bytes = context.contentResolver.openInputStream(Uri.parse(doc.uri))?.use { it.readBytes() }
                     ?: continue
                 val mime = if (doc.isPdf) "application/pdf" else "image/jpeg"
                 val failed = remoteStore.upload(remote, doc.name, bytes, mime)
+                if (failed == null) anySent = true else anyFailed = true
                 withContext(Dispatchers.Main) {
                     libraryNotice = failed ?: "Sent ${doc.name}"
                 }
             } catch (_: Exception) {
+                anyFailed = true
+            }
+        }
+        if (anySent || anyFailed) {
+            val fresh = remoteStore.load()
+            withContext(Dispatchers.Main) {
+                remote = fresh
+                syncDirty = anyFailed
             }
         }
     }
@@ -823,18 +859,35 @@ fun ScanNav(modifier: Modifier = Modifier) {
                 config = remote,
                 busy = remoteBusy,
                 result = remoteResult,
+                status = syncStatus,
+                files = remoteFiles,
+                filesBusy = remoteFilesBusy,
+                onRefreshFiles = ::refreshRemoteFiles,
                 onSave = {
                     remoteStore.save(it)
-                    remote = it
+                    remote = if (it.endpoint == remote.endpoint &&
+                        it.bucket == remote.bucket &&
+                        it.username == remote.username
+                    ) {
+                        it.copy(lastSyncMs = remote.lastSyncMs)
+                    } else {
+                        it
+                    }
+                    syncDirty = false
                     remoteResult = "Saved"
+                    refreshRemoteFiles()
                 },
                 onTest = {
                     if (remoteBusy) return@RemoteScreen
                     remoteBusy = true
                     remoteResult = null
                     scope.launch {
-                        remoteResult = remoteStore.test(remote) ?: "Connection works"
+                        val failed = remoteStore.test(remote)
+                        remoteResult = failed ?: "Connection works"
+                        remote = remoteStore.load()
+                        syncDirty = failed != null
                         remoteBusy = false
+                        if (failed == null) refreshRemoteFiles()
                     }
                 },
                 onBack = { showRemote = false },
@@ -914,7 +967,6 @@ fun ScanNav(modifier: Modifier = Modifier) {
                     settingsStore.ocrEnabled = it
                 },
                 onQualityChange = { settingsStore.jpegQuality = it },
-                onRemote = { showRemote = true },
                 onBack = { showSettings = false },
                 modifier = screenModifier,
             )
@@ -1149,6 +1201,8 @@ fun ScanNav(modifier: Modifier = Modifier) {
                     onNewScan = { tab = Tab.Scan },
                     onRules = { showRules = true },
                     onSettings = { showSettings = true },
+                    onBackup = { showRemote = true },
+                    syncStatus = syncStatus,
                     modifier = screenModifier,
                 )
             }
@@ -1181,3 +1235,10 @@ private fun decodeImport(context: android.content.Context, uri: android.net.Uri)
     }
     return bitmap
 }
+
+    var syncDirty by remember { mutableStateOf(false) }
+    val syncStatus = when {
+        remote.endpoint.isBlank() -> SyncStatus.NOT_CONNECTED
+        remoteBusy || syncDirty || remote.lastSyncMs == 0L -> SyncStatus.UNSYNCED
+        else -> SyncStatus.SYNCED
+    }

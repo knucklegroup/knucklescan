@@ -4,9 +4,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathBuilder
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 // Filled 24dp icons in the Tabler filled spirit: solid silhouettes, 2dp
 // geometry, no strokes, no emoji. Final art should be imported from the
@@ -451,6 +456,71 @@ val Flip: ImageVector by lazy {
         rect(7f, 15f, 20f, 17f)
         path(fill = SolidColor(Color.Black)) {
             moveTo(7f, 12f); lineTo(1f, 16f); lineTo(7f, 20f); close()
+        }
+    }
+}
+
+/** Solid disc centered at (cx, cy) with radius r. */
+private fun PathBuilder.disc(cx: Float, cy: Float, r: Float) {
+    val k = 0.5523f * r
+    moveTo(cx - r, cy)
+    curveTo(cx - r, cy - k, cx - k, cy - r, cx, cy - r)
+    curveTo(cx + k, cy - r, cx + r, cy - k, cx + r, cy)
+    curveTo(cx + r, cy + k, cx + k, cy + r, cx, cy + r)
+    curveTo(cx - k, cy + r, cx - r, cy + k, cx - r, cy)
+    close()
+}
+
+/** Tabler cloud-filled for remote backup; tinted by backup status. */
+val Cloud: ImageVector by lazy {
+    filledIcon("Cloud") {
+        path(fill = SolidColor(Color.Black)) {
+            moveTo(10.04f, 4.305f);
+            curveTo(12.235f, 3.638f, 14.655f, 4.081f, 16.4f, 5.481f);
+            curveTo(17.786f, 6.589f, 18.588f, 8.167f, 18.652f, 9.821f);
+            lineTo(18.655f, 10.033f);
+            lineTo(18.746f, 10.036f);
+            curveTo(21.046f, 10.143f, 22.889f, 11.997f, 22.996f, 14.306f);
+            lineTo(23f, 14.517f);
+            curveTo(23f, 16.924f, 21.115f, 18.889f, 18.745f, 18.999f);
+            lineTo(18.535f, 19.004f);
+            lineTo(6.657f, 19.004f);
+            lineTo(6.435f, 18.996f);
+            curveTo(3.495f, 18.886f, 1.118f, 16.597f, 1.005f, 13.733f);
+            lineTo(1f, 13.517f);
+            curveTo(1f, 10.77f, 3.08f, 8.507f, 5.784f, 8.1f);
+            lineTo(5.898f, 8.084f);
+            lineTo(5.968f, 7.903f);
+            curveTo(6.631f, 6.283f, 8.024f, 4.997f, 9.797f, 4.385f);
+            lineTo(10.041f, 4.305f);
+            close();
+        }
+    }
+}
+
+/** Gear for settings: slotted ring plus eight teeth. */
+val Settings: ImageVector by lazy {
+    filledIcon("Settings") {
+        path(fill = SolidColor(Color.Black), pathFillType = PathFillType.EvenOdd) {
+            disc(12f, 12f, 6.2f)
+            disc(12f, 12f, 2.6f)
+        }
+        for (k in 0 until 8) {
+            val a = k * PI / 4
+            val c = cos(a).toFloat()
+            val s = sin(a).toFloat()
+            val px = -s
+            val py = c
+            val r1 = 5.4f
+            val r2 = 8.9f
+            val w = 1.7f
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(12f + c * r1 + px * w, 12f + s * r1 + py * w)
+                lineTo(12f + c * r2 + px * w, 12f + s * r2 + py * w)
+                lineTo(12f + c * r2 - px * w, 12f + s * r2 - py * w)
+                lineTo(12f + c * r1 - px * w, 12f + s * r1 - py * w)
+                close()
+            }
         }
     }
 }

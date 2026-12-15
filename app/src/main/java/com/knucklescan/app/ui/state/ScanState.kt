@@ -59,6 +59,9 @@ fun PageMeta.describe(): String {
 
 enum class DocFilter { ALL, FAVORITES, PDF, IMAGES }
 
+/** Remote backup state: badge text and cloud tint. */
+enum class SyncStatus { SYNCED, NOT_CONNECTED, UNSYNCED }
+
 enum class ExportFormat { PDF, JPEG }
 
 data class ExportOptions(

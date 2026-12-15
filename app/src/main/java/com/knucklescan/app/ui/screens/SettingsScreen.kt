@@ -42,7 +42,6 @@ fun SettingsScreen(
     onOcrChange: (Boolean) -> Unit,
     onQualityChange: (Int) -> Unit,
     onToggleLang: (String) -> Unit,
-    onRemote: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -125,7 +124,6 @@ fun SettingsScreen(
             Modifier.fillMaxWidth().padding(16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
         ) {
-            TextButton(onClick = onRemote) { Text("Remote backup") }
             PrimaryButton("Done", onBack)
         }
     }

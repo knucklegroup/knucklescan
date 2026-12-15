@@ -35,6 +35,19 @@ object S3Signer {
         now: Date = Date(),
     ): Signed = sign("DELETE", endpoint, bucket, key, accessKey, secretKey, ByteArray(0), "", region, now)
 
+    fun signList(
+        endpoint: String,
+        bucket: String,
+        accessKey: String,
+        secretKey: String,
+        region: String = "us-east-1",
+        now: Date = Date(),
+        maxKeys: Int = 100,
+    ): Signed = sign(
+        "GET", endpoint, bucket, "", accessKey, secretKey, ByteArray(0), "",
+        region, now, query = "list-type=2&max-keys=$maxKeys",
+    )
+
     private fun sign(
         method: String,
         endpoint: String,
@@ -46,10 +59,11 @@ object S3Signer {
         contentType: String,
         region: String,
         now: Date,
+        query: String = "",
     ): Signed {
         val base = endpoint.trimEnd('/')
         val encodedKey = key.split("/").joinToString("/") { it.urlEncode() }
-        val url = "$base/$bucket/$encodedKey"
+        val url = "$base/$bucket/$encodedKey" + if (query.isEmpty()) "" else "?$query"
         val payloadHash = sha256Hex(payload)
         val amzDate = amzFormat(now)
         val dateStamp = amzDate.substring(0, 8)
@@ -57,7 +71,7 @@ object S3Signer {
         val headers = "host:$host\nx-amz-content-sha256:$payloadHash\nx-amz-date:$amzDate\n"
         val signedHeaders = "host;x-amz-content-sha256;x-amz-date"
         val path = "/$bucket/$encodedKey"
-        val canonical = listOf(method, path, "", headers, signedHeaders, payloadHash).joinToString("\n")
+        val canonical = listOf(method, path, query, headers, signedHeaders, payloadHash).joinToString("\n")
         val scope = "$dateStamp/$region/s3/aws4_request"
         val toSign = listOf("AWS4-HMAC-SHA256", amzDate, scope, sha256Hex(canonical.toByteArray())).joinToString("\n")
         var signingKey = hmac(("AWS4$secretKey").toByteArray(), dateStamp)
@@ -113,6 +127,33 @@ fun s3Put(signed: S3Signer.Signed, payload: ByteArray, contentType: String): Int
         connection.disconnect()
     }
 }
+
+/** Lists up to maxKeys object keys, or null when the request fails. */
+fun s3List(signed: S3Signer.Signed): List<String>? {
+    val connection = URL(signed.url).openConnection() as HttpURLConnection
+    return try {
+        connection.requestMethod = "GET"
+        connection.setRequestProperty("Authorization", signed.authorization)
+        connection.setRequestProperty("x-amz-date", signed.amzDate)
+        connection.setRequestProperty("x-amz-content-sha256", signed.payloadHash)
+        if (connection.responseCode !in 200..299) return null
+        val body = connection.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
+        "<Key>(.*?)</Key>".toRegex().findAll(body)
+            .map { it.groupValues[1].xmlUnescape() }
+            .filter { it.isNotEmpty() }
+            .toList()
+    } catch (_: Exception) {
+        null
+    } finally {
+        connection.disconnect()
+    }
+}
+
+private fun String.xmlUnescape(): String = replace("&amp;", "&")
+    .replace("&lt;", "<")
+    .replace("&gt;", ">")
+    .replace("&quot;", "\"")
+    .replace("&apos;", "'")
 
 /** Deletes a key; used to clean up connection-test probes. */
 fun s3Delete(signed: S3Signer.Signed): Int {

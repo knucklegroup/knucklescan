@@ -4,6 +4,7 @@ import android.content.Context
 import com.knucklescan.app.data.remote.S3Signer
 import com.knucklescan.app.data.remote.WebDav
 import com.knucklescan.app.data.remote.s3Delete
+import com.knucklescan.app.data.remote.s3List
 import com.knucklescan.app.data.remote.s3Put
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -22,11 +23,24 @@ data class RemoteConfig(
     val secret: String = "",
     val region: String = "us-east-1",
     val autoSend: Boolean = false,
+    val lastSyncMs: Long = 0L,
 )
 
 class RemoteStore(context: Context) {
     private val json = Json { ignoreUnknownKeys = true }
     private val file = File(context.filesDir, "remote.json")
+
+    companion object {
+        /**
+         * Keeps the first pasted line only, then adds https:// when the
+         * user types a bare host name. Multi-line pastes stay usable.
+         */
+        fun normalizeEndpoint(raw: String): String {
+            val clean = raw.split(Regex("\\s+")).firstOrNull { it.isNotEmpty() }.orEmpty()
+            if (clean.isEmpty() || "://" in clean) return clean
+            return "https://$clean"
+        }
+    }
 
     fun load(): RemoteConfig = try {
         if (!file.exists()) RemoteConfig()
@@ -54,12 +68,13 @@ class RemoteStore(context: Context) {
         withContext(Dispatchers.IO) {
             try {
                 if (config.endpoint.isBlank()) return@withContext "No remote configured"
+                val endpoint = normalizeEndpoint(config.endpoint)
                 if (config.type == "s3") {
                     if (config.bucket.isBlank() || config.username.isBlank() || config.secret.isBlank()) {
                         return@withContext "S3 needs a bucket, key, and secret"
                     }
                     val signed = S3Signer.signPut(
-                        endpoint = config.endpoint,
+                        endpoint = endpoint,
                         bucket = config.bucket,
                         key = name,
                         accessKey = config.username,
@@ -75,8 +90,10 @@ class RemoteStore(context: Context) {
                         return@withContext "WebDAV needs a user and password"
                     }
                     val path = (config.bucket.trim('/') + "/" + name).trimStart('/')
-                    val code = WebDav.put(config.endpoint, path, config.username, config.secret, bytes, mime)
+                    val code = WebDav.put(endpoint, path, config.username, config.secret, bytes, mime)
                     if (code !in 200..299) "WebDAV refused upload (HTTP $code)" else null
+                }.also { failed ->
+                    if (failed == null) save(config.copy(lastSyncMs = System.currentTimeMillis()))
                 }
             } catch (e: Exception) {
                 e.message ?: "Upload failed"
@@ -92,7 +109,7 @@ class RemoteStore(context: Context) {
         try {
             if (config.type == "s3") {
                 val signed = S3Signer.signDelete(
-                    endpoint = config.endpoint,
+                    endpoint = normalizeEndpoint(config.endpoint),
                     bucket = config.bucket,
                     key = probeName,
                     accessKey = config.username,
@@ -107,5 +124,35 @@ class RemoteStore(context: Context) {
         } catch (_: Exception) {
         }
         null
+    }
+
+    /** Lists names already stored remotely, or null when unavailable. */
+    suspend fun listRemote(config: RemoteConfig): List<String>? = withContext(Dispatchers.IO) {
+        try {
+            if (config.endpoint.isBlank()) return@withContext null
+            if (config.type == "s3") {
+                if (config.bucket.isBlank() || config.username.isBlank() || config.secret.isBlank()) {
+                    return@withContext null
+                }
+                val signed = S3Signer.signList(
+                    endpoint = normalizeEndpoint(config.endpoint),
+                    bucket = config.bucket,
+                    accessKey = config.username,
+                    secretKey = config.secret,
+                    region = config.region.ifBlank { "us-east-1" },
+                )
+                s3List(signed)
+            } else {
+                if (config.username.isBlank() || config.secret.isBlank()) return@withContext null
+                WebDav.list(
+                    normalizeEndpoint(config.endpoint),
+                    config.bucket.trim('/'),
+                    config.username,
+                    config.secret,
+                )
+            }
+        } catch (_: Exception) {
+            null
+        }
     }
 }
