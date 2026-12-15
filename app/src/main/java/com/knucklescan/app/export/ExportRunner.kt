@@ -48,8 +48,9 @@ class ExportRunner(
                 }
                 try {
                     val pdf = PdfExporter.export(pdfPages, options.ocrEnabled)
+                    val text = pdfPages.flatMap { it.boxes }.joinToString(" ") { it.text }
                     val entry = withContext(Dispatchers.IO) {
-                        library.add(safeName(options.fileName), "pdf", "application/pdf", pdf, metas.size)
+                        library.add(safeName(options.fileName), "pdf", "application/pdf", pdf, metas.size, text)
                     }
                     listOf(entry)
                 } finally {
@@ -64,8 +65,22 @@ class ExportRunner(
                         }
                     } else {
                         val body = reencodeJpeg(bytes, options.quality)
+                        val text = if (options.ocrEnabled) {
+                            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                            if (bitmap == null) {
+                                ""
+                            } else {
+                                try {
+                                    ocr.recognize(bitmap).joinToString(" ") { it.text }
+                                } finally {
+                                    bitmap.recycle()
+                                }
+                            }
+                        } else {
+                            ""
+                        }
                         withContext(Dispatchers.IO) {
-                            library.add("${safeName(options.fileName)}-${index + 1}", "jpg", "image/jpeg", body, 1)
+                            library.add("${safeName(options.fileName)}-${index + 1}", "jpg", "image/jpeg", body, 1, text)
                         }
                     }
                 }

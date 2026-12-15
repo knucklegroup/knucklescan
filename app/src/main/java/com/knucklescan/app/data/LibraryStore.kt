@@ -63,13 +63,25 @@ class LibraryStore(private val context: Context) {
         save(list().map { if (it.id == id) it.copy(favorite = !it.favorite) else it })
     }
 
+    fun setTags(id: Long, tags: List<String>) {
+        val clean = tags.map { it.trim().take(30) }.filter { it.isNotEmpty() }.distinct().take(20)
+        save(list().map { if (it.id == id) it.copy(tags = clean) else it })
+    }
+
     @Synchronized
     private fun save(docs: List<DocMeta>) {
         indexFile.writeText(json.encodeToString(ListSerializer(DocMeta.serializer()), docs))
     }
 
     /** Writes bytes to Downloads and records the document. Returns the new entry. */
-    fun add(name: String, extension: String, mime: String, bytes: ByteArray, pageCount: Int): DocMeta {
+    fun add(
+        name: String,
+        extension: String,
+        mime: String,
+        bytes: ByteArray,
+        pageCount: Int,
+        ocrText: String = "",
+    ): DocMeta {
         val fileName = "$name.$extension"
         val values = ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, fileName)
@@ -106,6 +118,7 @@ class LibraryStore(private val context: Context) {
             uri = uri.toString(),
             pageCount = pageCount,
             updatedMs = System.currentTimeMillis(),
+            ocrText = ocrText.take(100_000),
         )
         docs.add(0, entry)
         save(docs)

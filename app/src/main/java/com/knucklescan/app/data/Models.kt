@@ -47,6 +47,9 @@ data class DocMeta(
     val updatedMs: Long,
     val folderId: Long? = null,
     val favorite: Boolean = false,
+    val tags: List<String> = emptyList(),
+    /** OCR words joined at export time; powers full-text search. */
+    val ocrText: String = "",
 ) {
     val isPdf: Boolean get() = name.endsWith(".pdf", ignoreCase = true)
 }
