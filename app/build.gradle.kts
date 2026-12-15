@@ -1,4 +1,5 @@
 import java.net.URL
+import java.util.Properties
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.provider.Property
@@ -56,6 +57,10 @@ plugins {
     alias(libs.plugins.kotlinSerialization)
 }
 
+val keystoreProps = Properties()
+val keystorePropsFile = rootProject.file("keystore.properties")
+if (keystorePropsFile.exists()) keystoreProps.load(keystorePropsFile.inputStream())
+
 android {
     namespace = "com.knucklescan.app"
     compileSdk = 36
@@ -70,13 +75,10 @@ android {
 
     signingConfigs {
         create("release") {
-            val props = java.util.Properties()
-            val propsFile = rootProject.file("keystore.properties")
-            if (propsFile.exists()) props.load(propsFile.inputStream())
-            storeFile = props.getProperty("storeFile")?.let { file(it) }
-            storePassword = props.getProperty("storePassword")
-            keyAlias = props.getProperty("keyAlias")
-            keyPassword = props.getProperty("keyPassword")
+            storeFile = file(keystoreProps.getProperty("storeFile", "missing.keystore"))
+            storePassword = keystoreProps.getProperty("storePassword")
+            keyAlias = keystoreProps.getProperty("keyAlias")
+            keyPassword = keystoreProps.getProperty("keyPassword")
         }
     }
 
