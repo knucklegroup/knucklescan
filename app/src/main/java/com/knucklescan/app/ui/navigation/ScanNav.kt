@@ -103,8 +103,12 @@ private fun fullFrameQuad(): Quad = createQuad(
     listOf(Point(0.0, 0.0), Point(1.0, 0.0), Point(1.0, 1.0), Point(0.0, 1.0)),
 )
 
+/** Idle time before a status notice clears itself instead of going stale. */
+private const val NOTICE_MS = 3000L
+
 /** Continuous detection time before the shutter fires on its own. */
 private const val AUTO_CAPTURE_MS = 2500L
+
 // App navigation and capture orchestration: tabs (Scan, Pages, Library),
 // full-screen Crop/Export/Settings steps, live segmentation overlay,
 // shutter processing, and export-to-library.
@@ -211,12 +215,36 @@ fun ScanNav(modifier: Modifier = Modifier) {
     var translationBusy by remember { mutableStateOf(false) }
     var summaryDoc by remember { mutableStateOf<Pair<String, List<String>>?>(null) }
     var ocrLangs by remember { mutableStateOf(settingsStore.ocrLangs) }
+    var settingsQuality by remember { mutableStateOf(settingsStore.jpegQuality) }
     var downloadingLang by remember { mutableStateOf<String?>(null) }
     var langError by remember { mutableStateOf<String?>(null) }
     var libraryQuery by remember { mutableStateOf("") }
     var libraryFilter by remember { mutableStateOf(com.knucklescan.app.ui.state.DocFilter.ALL) }
     var libraryGrid by remember { mutableStateOf(false) }
     var autoArmed by remember { mutableStateOf(true) }
+    var trash by remember { mutableStateOf<DocMeta?>(null) }
+    var trashSecs by remember { mutableStateOf(10) }
+
+    var syncDirty by remember { mutableStateOf(false) }
+
+    // Notices expire on their own so the status line never shows a stale
+    // save count or an old error. A fresh notice restarts the wait.
+    LaunchedEffect(notice) {
+        val shown = notice ?: return@LaunchedEffect
+        delay(NOTICE_MS)
+        if (notice == shown) notice = null
+    }
+    LaunchedEffect(previewNotice) {
+        val shown = previewNotice ?: return@LaunchedEffect
+        delay(NOTICE_MS)
+        if (previewNotice == shown) previewNotice = null
+    }
+
+    val syncStatus = when {
+        remote.endpoint.isBlank() -> SyncStatus.NOT_CONNECTED
+        remoteBusy || syncDirty || remote.lastSyncMs == 0L -> SyncStatus.UNSYNCED
+        else -> SyncStatus.SYNCED
+    }
 
     fun refreshLibrary() {
         scope.launch(Dispatchers.IO) {
@@ -1360,31 +1388,3 @@ private fun decodeImport(context: android.content.Context, uri: android.net.Uri)
     }
     return bitmap
 }
-
-    var syncDirty by remember { mutableStateOf(false) }
-    val syncStatus = when {
-        remote.endpoint.isBlank() -> SyncStatus.NOT_CONNECTED
-        remoteBusy || syncDirty || remote.lastSyncMs == 0L -> SyncStatus.UNSYNCED
-        else -> SyncStatus.SYNCED
-    }
-    var settingsQuality by remember { mutableStateOf(settingsStore.jpegQuality) }
-    var trash by remember { mutableStateOf<DocMeta?>(null) }
-    var trashSecs by remember { mutableStateOf(10) }
-
-/** Idle time before a status notice clears itself instead of going stale. */
-private const val NOTICE_MS = 3000L
-
-
-    // Notices expire on their own so the status line never shows a stale
-    // save count or an old error. A fresh notice restarts the wait.
-    LaunchedEffect(notice) {
-        val shown = notice ?: return@LaunchedEffect
-        delay(NOTICE_MS)
-        if (notice == shown) notice = null
-    }
-    LaunchedEffect(previewNotice) {
-        val shown = previewNotice ?: return@LaunchedEffect
-        delay(NOTICE_MS)
-        if (previewNotice == shown) previewNotice = null
-    }
-
