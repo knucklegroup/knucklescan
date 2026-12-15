@@ -1,6 +1,7 @@
 package com.knucklescan.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -30,7 +31,6 @@ import androidx.compose.ui.unit.dp
 import com.knucklescan.app.data.FolderMeta
 import com.knucklescan.app.data.Rule
 import com.knucklescan.app.ui.components.ContentRow
-import com.knucklescan.app.ui.components.EmptyState
 import com.knucklescan.app.ui.components.KnuckleDialog
 import com.knucklescan.app.ui.components.RowIconButton
 import com.knucklescan.app.ui.icons.Back
@@ -67,7 +67,26 @@ fun RulesScreen(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
         )
         if (rules.isEmpty()) {
-            EmptyState("No rules yet. Receipts can file themselves.")
+            Column(
+                modifier = Modifier
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.medium)
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    "Example",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    "“Receipts filer”: when new text mentions “total” and looks " +
+                        "like a receipt, tag it #receipt and move it to Receipts. " +
+                        "Add your own rule with + above.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         } else {
             LazyColumn(Modifier.fillMaxSize()) {
                 items(rules, key = { it.id }) { rule ->
