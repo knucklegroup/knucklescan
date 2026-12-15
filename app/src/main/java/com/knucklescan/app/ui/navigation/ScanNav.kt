@@ -623,6 +623,27 @@ fun ScanNav(modifier: Modifier = Modifier) {
         }
     }
 
+    /** Applies one enhancement to every page in the batch, skipping matches. */
+    fun setAllFilters(next: ColorMode) {
+        if (capturing || batch.pages.isEmpty()) return
+        capturing = true
+        scope.launch {
+            try {
+                for (meta in batch.pages) {
+                    if (meta.colorMode() == next) continue
+                    val quad = meta.toQuad() ?: fullFrameQuad()
+                    val updated = flow.reprocess(meta.copy(colorMode = next.name), quad)
+                    batch = batch.update(meta.id) { updated }
+                }
+                previewRefresh++
+            } catch (e: Exception) {
+                notice = "Filter failed: ${e.message}"
+            } finally {
+                capturing = false
+            }
+        }
+    }
+
     /** Merges every PDF in a folder into one document, in name order. */
     fun mergeFolder(folderId: Long) {
         if (saving) return
@@ -1149,6 +1170,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
                 },
                 onRotate = { rotatePage(it.id) },
                 onFilter = { meta, mode -> setPageFilter(meta.id, mode) },
+                onFilterAll = { setAllFilters(it) },
                 onDelete = { meta ->
                     scope.launch(Dispatchers.IO) { pageStore.delete(meta) }
                     batch = batch.remove(meta.id)

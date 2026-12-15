@@ -26,6 +26,8 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import com.knucklescan.app.ui.state.colorMode
 import com.knucklescan.app.ui.components.KnuckleDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -95,6 +97,7 @@ fun PagePreviewScreen(
     onAdjust: (PageMeta) -> Unit,
     onRotate: (PageMeta) -> Unit,
     onFilter: (PageMeta, ColorMode) -> Unit,
+    onFilterAll: (ColorMode) -> Unit,
     onDelete: (PageMeta) -> Unit,
     onSaveAnnotations: (PageMeta, List<InkStroke>, List<List<InkPoint>>?) -> Unit,
     onClean: (PageMeta, List<InkStroke>, Float) -> Unit,
@@ -405,6 +408,18 @@ fun PagePreviewScreen(
                 enabled = !busy && current != null,
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
             )
+            if (pages.size > 1) {
+                TextButton(
+                    onClick = {
+                        val meta = current?.meta
+                        if (meta != null) onFilterAll(meta.colorMode())
+                    },
+                    enabled = !busy && current != null,
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                ) {
+                    Text("Apply to all pages")
+                }
+            }
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
