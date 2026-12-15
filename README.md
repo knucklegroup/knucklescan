@@ -74,6 +74,19 @@ Every page passes through the FairScan segmentation order:
 4. `Enhancement` (CLAHE Lab, white balance, flattening)
 5. `Ocr` / `BitonalPacking` / `PdfExporter`
 
+## Install
+
+Get the APK from the [releases page](https://github.com/itsmeadarsh2008/knucklescan/releases).
+There are two builds, and they differ only in processor support:
+
+- `app-arm64-v8a-release.apk` for any modern phone. This covers everything
+  bought after 2019.
+- `app-armeabi-v7a-release.apk` for old 32-bit phones.
+
+Not sure which one fits? Install the arm64 build first. Android refuses an
+APK with the wrong native code, so a failed install harms nothing. Then use
+the other build.
+
 ## Build it yourself
 
 You need JDK 21, the Android SDK, and a device or emulator on Android 9 or later.
