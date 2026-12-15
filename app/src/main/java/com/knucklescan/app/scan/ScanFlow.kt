@@ -76,7 +76,7 @@ class ScanFlow(
                     rotate(resizeForMaxPixels(bgr, maxPixels(color).toDouble()), 0)
                 }
                 val encoded = try {
-                    if (color == ColorMode.BLACK_AND_WHITE) encodePng(page) else encodeJpeg(page, settings.jpegQuality)
+                    if (color == ColorMode.BLACK_AND_WHITE) encodePng(page) else encodeJpeg(page, 100)
                 } finally {
                     page.release()
                 }
@@ -118,7 +118,7 @@ class ScanFlow(
                     applyDeskew = meta.deskew,
                 )
                 val encoded = try {
-                    if (color == ColorMode.BLACK_AND_WHITE) encodePng(page) else encodeJpeg(page, settings.jpegQuality)
+                    if (color == ColorMode.BLACK_AND_WHITE) encodePng(page) else encodeJpeg(page, 100)
                 } finally {
                     page.release()
                 }

@@ -195,7 +195,6 @@ fun ScanNav(modifier: Modifier = Modifier) {
         mutableStateOf(
             ExportOptions(
                 ocrEnabled = settingsStore.ocrEnabled,
-                quality = settingsStore.jpegQuality,
             ),
         )
     }
@@ -217,7 +216,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
     var translationBusy by remember { mutableStateOf(false) }
     var summaryDoc by remember { mutableStateOf<Pair<String, List<String>>?>(null) }
     var ocrLangs by remember { mutableStateOf(settingsStore.ocrLangs) }
-    var settingsQuality by remember { mutableStateOf(settingsStore.jpegQuality) }
+
     var downloadingLang by remember { mutableStateOf<String?>(null) }
     var langError by remember { mutableStateOf<String?>(null) }
     var libraryQuery by remember { mutableStateOf("") }
@@ -1100,7 +1099,6 @@ fun ScanNav(modifier: Modifier = Modifier) {
             showSettings -> SettingsScreen(
                 defaultMode = mode,
                 ocrEnabled = exportOptions.ocrEnabled,
-                jpegQuality = settingsQuality,
                 ocrLangs = ocrLangs,
                 downloadingLang = downloadingLang,
                 langError = langError,
@@ -1112,11 +1110,6 @@ fun ScanNav(modifier: Modifier = Modifier) {
                 onOcrChange = {
                     exportOptions = exportOptions.copy(ocrEnabled = it)
                     settingsStore.ocrEnabled = it
-                },
-                onQualityChange = {
-                    settingsQuality = it
-                    settingsStore.jpegQuality = it
-                    exportOptions = exportOptions.copy(quality = it)
                 },
                 onBack = { showSettings = false },
                 modifier = screenModifier,

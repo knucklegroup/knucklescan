@@ -20,10 +20,6 @@ class SettingsStore(context: Context) {
         get() = prefs.getBoolean(KEY_OCR, true)
         set(value) = prefs.edit { putBoolean(KEY_OCR, value) }
 
-    var jpegQuality: Int
-        get() = prefs.getInt(KEY_QUALITY, 85).coerceIn(50, 100)
-        set(value) = prefs.edit { putInt(KEY_QUALITY, value.coerceIn(50, 100)) }
-
     /** Library grid view instead of list rows. */
     var libraryGrid: Boolean
         get() = prefs.getBoolean(KEY_GRID, false)
@@ -44,7 +40,7 @@ class SettingsStore(context: Context) {
     companion object {
         private const val KEY_MODE = "default_color_mode"
         private const val KEY_OCR = "ocr_enabled"
-        private const val KEY_QUALITY = "jpeg_quality"
+
         private const val KEY_LANGS = "ocr_langs"
         private const val KEY_GRID = "library_grid"
     }

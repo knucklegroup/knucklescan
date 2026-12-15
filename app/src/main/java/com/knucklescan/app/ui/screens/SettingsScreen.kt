@@ -28,19 +28,15 @@ import com.knucklescan.scanner.ColorMode
 // Everything else stays automatic, in the FairScan spirit.
 
 private val Modes = listOf(ColorMode.COLOR, ColorMode.GRAYSCALE, ColorMode.BLACK_AND_WHITE)
-private val Qualities = listOf(70, 85, 95, 100)
-
 @Composable
 fun SettingsScreen(
     defaultMode: ColorMode,
     ocrEnabled: Boolean,
-    jpegQuality: Int,
     ocrLangs: Set<String>,
     downloadingLang: String?,
     langError: String?,
     onModeChange: (ColorMode) -> Unit,
     onOcrChange: (Boolean) -> Unit,
-    onQualityChange: (Int) -> Unit,
     onToggleLang: (String) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
@@ -77,15 +73,6 @@ fun SettingsScreen(
                     ),
                 )
                 Text("Searchable text (on-device OCR)", style = MaterialTheme.typography.bodyMedium)
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("JPEG quality", style = MaterialTheme.typography.bodyLarge)
-                SegmentedControl(
-                    options = Qualities,
-                    selected = jpegQuality,
-                    label = { "$it" },
-                    onSelect = onQualityChange,
-                )
             }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("OCR languages", style = MaterialTheme.typography.bodyLarge)

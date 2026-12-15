@@ -69,8 +69,8 @@ data class ExportOptions(
     val fileName: String = "scan",
     /** Adds the OCR text layer (Phase 1: basic on-device OCR). */
     val ocrEnabled: Boolean = true,
-    /** JPEG quality 50..100; also tiers PDF page resolution. */
-    val quality: Int = 85,
+    /** Always 100: lossless JPEG and full-resolution PDF pages. */
+    val quality: Int = 100,
     /** Blank means no password; otherwise the PDF asks for it on open. */
     val password: String = "",
 )
