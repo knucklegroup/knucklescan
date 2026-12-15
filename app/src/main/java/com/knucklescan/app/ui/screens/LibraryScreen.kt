@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
@@ -175,148 +176,165 @@ fun LibraryScreen(
         }.take(5)
     }
 
-    Column(modifier.fillMaxSize()) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp),
-        ) {
-            Text(
-                folderName ?: "Library",
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
-            Spacer(Modifier.weight(1f))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.clickable(onClick = onBackup).padding(vertical = 8.dp),
-            ) {
-                Icon(Cloud, contentDescription = backupDescription, tint = backupTint)
-                Spacer(Modifier.width(4.dp))
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(2),
+        contentPadding = PaddingValues(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = modifier.fillMaxSize(),
+    ) {
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    statusShort,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = backupTint,
+                    folderName ?: "Library",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
                 )
-            }
-            RowIconButton(Adjustments, "Rules", onRules)
-            RowIconButton(Settings, "Settings", onSettings)
-        }
-        OutlinedTextField(
-            value = query,
-            onValueChange = onQueryChange,
-            placeholder = { Text("Search name, tag, or text") },
-            leadingIcon = { Icon(Search, contentDescription = null) },
-            singleLine = true,
-            shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-        )
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-            ) {
-                DocFilter.entries.forEach { entry ->
-                    FilterChip(
-                        label = filterLabel(entry),
-                        selected = filter == entry,
-                        onClick = { onFilterChange(entry) },
+                Spacer(Modifier.weight(1f))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.clickable(onClick = onBackup).padding(vertical = 8.dp),
+                ) {
+                    Icon(Cloud, contentDescription = backupDescription, tint = backupTint)
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        statusShort,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = backupTint,
                     )
                 }
+                RowIconButton(Adjustments, "Rules", onRules)
+                RowIconButton(Settings, "Settings", onSettings)
             }
-            Spacer(Modifier.width(8.dp))
-            RowIconButton(if (grid) List else Grid, "Toggle view", onToggleView)
         }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-        ) {
-            PrimaryButton("+ New Scan", onNewScan, Modifier.weight(1f))
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                placeholder = { Text("Search name, tag, or text") },
+                leadingIcon = { Icon(Search, contentDescription = null) },
+                singleLine = true,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                ) {
+                    DocFilter.entries.forEach { entry ->
+                        FilterChip(
+                            label = filterLabel(entry),
+                            selected = filter == entry,
+                            onClick = { onFilterChange(entry) },
+                        )
+                    }
+                }
+                Spacer(Modifier.width(8.dp))
+                RowIconButton(if (grid) List else Grid, "Toggle view", onToggleView)
+            }
+        }
+        if (currentFolderId != null) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                PrimaryButton("+ New Scan", onNewScan, Modifier.fillMaxWidth())
+            }
         }
         if (currentFolderId == null) {
-            Text(
-                "Folders",
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            )
-            folders.forEach { folder ->
-                ContentRow(
-                    title = folder.name,
-                    meta = "${counts[folder.id] ?: 0} items",
-                    leading = { Icon(Folder, contentDescription = null) },
-                    trailing = {
-                        RowIconButton(Merge, "Merge PDFs in folder", { onMergeFolder(folder.id) })
-                        RowIconButton(Delete, "Delete folder", { onDeleteFolder(folder.id) })
-                        RowIconButton(Next, "Open folder", { onOpenFolder(folder.id) })
-                    },
-                    onClick = { onOpenFolder(folder.id) },
-                )
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Text("Folders", style = MaterialTheme.typography.titleMedium)
             }
-            TextButton(
-                onClick = { newFolderName = ""; showNewFolder = true },
-                modifier = Modifier.padding(start = 8.dp),
-            ) { Text("+ New folder") }
-        } else if (currentFolderId != null) {
-            TextButton(
-                onClick = { onOpenFolder(null) },
-                modifier = Modifier.padding(start = 8.dp),
-            ) { Text("< All documents") }
+            if (grid) {
+                items(folders, key = { it.id }) { folder ->
+                    FolderCard(
+                        folder = folder,
+                        count = counts[folder.id] ?: 0,
+                        onOpen = { onOpenFolder(folder.id) },
+                        onMerge = { onMergeFolder(folder.id) },
+                        onDelete = { onDeleteFolder(folder.id) },
+                    )
+                }
+            } else {
+                items(
+                    folders,
+                    key = { it.id },
+                    span = { GridItemSpan(maxLineSpan) },
+                ) { folder ->
+                    ContentRow(
+                        title = folder.name,
+                        meta = "${counts[folder.id] ?: 0} items",
+                        leading = { Icon(Folder, contentDescription = null) },
+                        trailing = {
+                            RowIconButton(Merge, "Merge PDFs in folder", { onMergeFolder(folder.id) })
+                            RowIconButton(Delete, "Delete folder", { onDeleteFolder(folder.id) })
+                            RowIconButton(Next, "Open folder", { onOpenFolder(folder.id) })
+                        },
+                        onClick = { onOpenFolder(folder.id) },
+                    )
+                }
+            }
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                TextButton(onClick = { newFolderName = ""; showNewFolder = true }) {
+                    Text("+ New folder")
+                }
+            }
+        } else {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                TextButton(onClick = { onOpenFolder(null) }) { Text("< All documents") }
+            }
         }
         if (notice != null) {
-            Text(
-                notice,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            )
-        }
-        if (showUndo) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-            ) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
                 Text(
-                    "Deleted",
+                    notice,
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
                 )
-                TextButton(onClick = onUndo) { Text("Undo ($undoSecs)") }
             }
         }
-        if (visibleDocs.isEmpty() && relatedVisible.isEmpty()) {
-            EmptyState("Nothing here yet. Exported documents appear in this view.")
-        } else if (grid) {
-            Column(Modifier.fillMaxSize()) {
-                if (relatedVisible.isNotEmpty()) {
+        if (showUndo) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "Related by meaning",
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                        "Deleted",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
                     )
+                    TextButton(onClick = onUndo) { Text("Undo ($undoSecs)") }
                 }
-                relatedVisible.forEach { doc ->
-                    ContentRow(
-                        title = doc.name,
-                        meta = "Related by meaning · ${doc.pageCount} pages${tagLine(doc)}",
-                        leading = { Icon(FileText, contentDescription = null) },
-                        trailing = { RowIconButton(Next, "Open document", { onOpen(doc) }) },
-                        onClick = { onOpen(doc) },
-                    )
-                }
-                if (relatedVisible.isNotEmpty() && visibleDocs.isNotEmpty()) {
-                    Divider(Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-                }
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
-                    contentPadding = PaddingValues(16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    items(visibleDocs, key = { it.id }) { doc ->
+            }
+        }
+        if (relatedVisible.isNotEmpty()) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Text("Related by meaning", style = MaterialTheme.typography.titleMedium)
+            }
+            items(
+                relatedVisible,
+                key = { it.id },
+                span = { GridItemSpan(maxLineSpan) },
+            ) { doc ->
+                ContentRow(
+                    title = doc.name,
+                    meta = "Related by meaning · ${doc.pageCount} pages${tagLine(doc)}",
+                    leading = { Icon(FileText, contentDescription = null) },
+                    trailing = { RowIconButton(Next, "Open document", { onOpen(doc) }) },
+                    onClick = { onOpen(doc) },
+                )
+            }
+            if (visibleDocs.isNotEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }) { Divider() }
+            }
+        }
+        if (visibleDocs.isEmpty() && relatedVisible.isEmpty() &&
+            (currentFolderId != null || folders.isEmpty())
+        ) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                EmptyState("Nothing here yet. Exported documents appear in this view.")
+            }
+        } else if (grid) {
+            items(visibleDocs, key = { it.id }) { doc ->
                         DocCard(
                             doc = doc,
                             onOpen = { onOpen(doc) },
@@ -331,32 +349,12 @@ fun LibraryScreen(
                             onSummarize = if (doc.ocrText.isNotBlank()) ({ onSummarize(doc.id) }) else null,
                         )
                     }
-                }
-            }
-        } else {
-            LazyColumn(Modifier.fillMaxSize()) {
-                if (relatedVisible.isNotEmpty()) {
-                    item {
-                        Text(
-                            "Related by meaning",
-                            style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                        )
-                    }
-                    items(relatedVisible, key = { it.id }) { doc ->
-                        ContentRow(
-                            title = doc.name,
-                            meta = "${doc.pageCount} pages · ${formatDate(doc.updatedMs)}${tagLine(doc)}",
-                            leading = { Icon(FileText, contentDescription = null) },
-                            trailing = { RowIconButton(Next, "Open document", { onOpen(doc) }) },
-                            onClick = { onOpen(doc) },
-                        )
-                    }
-                    if (visibleDocs.isNotEmpty()) {
-                        item { Divider(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
-                    }
-                }
-                items(visibleDocs, key = { it.id }) { doc ->
+            } else {
+                items(
+                    visibleDocs,
+                    key = { it.id },
+                    span = { GridItemSpan(maxLineSpan) },
+                ) { doc ->
                     val dismissState = rememberSwipeToDismissBoxState(
                         confirmValueChange = { value ->
                             if (value == SwipeToDismissBoxValue.EndToStart) {
@@ -405,7 +403,6 @@ fun LibraryScreen(
                 }
             }
         }
-    }
 
     if (showNewFolder) {
         KnuckleDialog(
@@ -617,7 +614,10 @@ private fun DocCard(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(4.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+        ) {
             FavoriteButton(doc.favorite, onToggleFavorite)
             Spacer(Modifier.weight(1f))
             RowIconButton(Tag, "Edit tags", onEditTags)
@@ -636,6 +636,40 @@ private fun DocCard(
             RowIconButton(Upload, "Send to remote backup", onSendRemote)
             RowIconButton(Folder, "Move to folder", onMove)
             RowIconButton(Delete, "Delete document", onDelete)
+        }
+    }
+}
+
+@Composable
+private fun FolderCard(
+    folder: FolderMeta,
+    count: Int,
+    onOpen: () -> Unit,
+    onMerge: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.medium)
+            .clickable(onClick = onOpen)
+            .padding(12.dp),
+    ) {
+        Icon(Folder, contentDescription = null, modifier = Modifier.height(40.dp))
+        Spacer(Modifier.height(8.dp))
+        Text(folder.name, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
+        Text(
+            "$count items",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(4.dp))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+        ) {
+            RowIconButton(Merge, "Merge PDFs in folder", onMerge)
+            RowIconButton(Delete, "Delete folder", onDelete)
         }
     }
 }
