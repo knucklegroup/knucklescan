@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
@@ -42,6 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.knucklescan.app.data.DocMeta
@@ -88,7 +90,13 @@ private fun matchesQuery(doc: DocMeta, query: String): Boolean {
 }
 
 private fun tagLine(doc: DocMeta): String =
-    if (doc.tags.isEmpty()) "" else " · #${doc.tags.joinToString(" #")}"
+    if (doc.tags.isEmpty()) {
+        ""
+    } else {
+        val shown = doc.tags.take(3).joinToString(" #", prefix = " #")
+        val extra = if (doc.tags.size > 3) " +${doc.tags.size - 3}" else ""
+        " ·$shown$extra"
+    }
 
 private fun filterLabel(filter: DocFilter): String = when (filter) {
     DocFilter.ALL -> "All"
@@ -243,6 +251,65 @@ fun LibraryScreen(
                 PrimaryButton("+ New Scan", onNewScan, Modifier.fillMaxWidth())
             }
         }
+        if (notice != null) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Text(
+                    notice,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        if (showUndo) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Deleted",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = onUndo) { Text("Undo ($undoSecs)") }
+                }
+            }
+        }
+        if (relatedVisible.isNotEmpty()) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Text("Related by meaning", style = MaterialTheme.typography.titleMedium)
+            }
+            items(
+                relatedVisible,
+                key = { it.id },
+                span = { GridItemSpan(maxLineSpan) },
+            ) { doc ->
+                ContentRow(
+                    title = doc.name,
+                    meta = "Related by meaning · ${doc.pageCount} pages${tagLine(doc)}",
+                    leading = { Icon(FileText, contentDescription = null) },
+                    trailing = { RowIconButton(Next, "Open document", { onOpen(doc) }) },
+                    onClick = { onOpen(doc) },
+                )
+            }
+            if (visibleDocs.isNotEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }) { Divider() }
+            }
+        }
+        DocsSection(
+            grid = grid,
+            visibleDocs = visibleDocs,
+            showEmpty = visibleDocs.isEmpty() && relatedVisible.isEmpty() &&
+                (currentFolderId != null || folders.isEmpty()),
+            onOpen = onOpen,
+            onDelete = onDelete,
+            onToggleFavorite = onToggleFavorite,
+            onMoveDoc = { moveDocId = it },
+            onEditTags = { tagDocId = it },
+            onSplit = { splitDocId = it },
+            onCompare = { compareSource = it },
+            onTranslate = { translateDocId = it },
+            onSendRemote = onSendRemote,
+            onSummarize = onSummarize,
+        )
         if (currentFolderId == null) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Text("Folders", style = MaterialTheme.typography.titleMedium)
@@ -291,125 +358,7 @@ fun LibraryScreen(
                 }
             }
         }
-        if (notice != null) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Text(
-                    notice,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        if (showUndo) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "Deleted",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(onClick = onUndo) { Text("Undo ($undoSecs)") }
-                }
-            }
-        }
-        if (relatedVisible.isNotEmpty()) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                Text("Related by meaning", style = MaterialTheme.typography.titleMedium)
-            }
-            items(
-                relatedVisible,
-                key = { it.id },
-                span = { GridItemSpan(maxLineSpan) },
-            ) { doc ->
-                ContentRow(
-                    title = doc.name,
-                    meta = "Related by meaning · ${doc.pageCount} pages${tagLine(doc)}",
-                    leading = { Icon(FileText, contentDescription = null) },
-                    trailing = { RowIconButton(Next, "Open document", { onOpen(doc) }) },
-                    onClick = { onOpen(doc) },
-                )
-            }
-            if (visibleDocs.isNotEmpty()) {
-                item(span = { GridItemSpan(maxLineSpan) }) { Divider() }
-            }
-        }
-        if (visibleDocs.isEmpty() && relatedVisible.isEmpty() &&
-            (currentFolderId != null || folders.isEmpty())
-        ) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                EmptyState("Nothing here yet. Exported documents appear in this view.")
-            }
-        } else if (grid) {
-            items(visibleDocs, key = { it.id }) { doc ->
-                        DocCard(
-                            doc = doc,
-                            onOpen = { onOpen(doc) },
-                            onDelete = { onDelete(doc.id) },
-                            onToggleFavorite = { onToggleFavorite(doc.id) },
-                            onMove = { moveDocId = doc.id },
-                            onEditTags = { tagDocId = doc.id },
-                            onSplit = if (doc.isPdf) ({ splitDocId = doc.id }) else null,
-                            onCompare = if (doc.ocrText.isNotBlank()) ({ compareSource = doc.id }) else null,
-                            onTranslate = if (doc.ocrText.isNotBlank()) ({ translateDocId = doc.id }) else null,
-                            onSendRemote = { onSendRemote(doc.id) },
-                            onSummarize = if (doc.ocrText.isNotBlank()) ({ onSummarize(doc.id) }) else null,
-                        )
-                    }
-            } else {
-                items(
-                    visibleDocs,
-                    key = { it.id },
-                    span = { GridItemSpan(maxLineSpan) },
-                ) { doc ->
-                    val dismissState = rememberSwipeToDismissBoxState(
-                        confirmValueChange = { value ->
-                            if (value == SwipeToDismissBoxValue.EndToStart) {
-                                onDelete(doc.id)
-                                true
-                            } else {
-                                false
-                            }
-                        },
-                    )
-                    SwipeToDismissBox(
-                        state = dismissState,
-                        enableDismissFromStartToEnd = false,
-                        backgroundContent = {
-                            if (dismissState.dismissDirection != SwipeToDismissBoxValue.Settled) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .background(Color(0xFFC62828)),
-                                ) {
-                                }
-                            }
-                        },
-                    ) {
-                        ContentRow(
-                            title = doc.name,
-                            meta = "${doc.pageCount} pages · ${formatDate(doc.updatedMs)}${tagLine(doc)}",
-                            leading = { Icon(FileText, contentDescription = null) },
-                            trailing = {
-                                FavoriteButton(doc.favorite, { onToggleFavorite(doc.id) })
-                                RowIconButton(Tag, "Edit tags", { tagDocId = doc.id })
-                                if (doc.isPdf) {
-                                    RowIconButton(Split, "Split pages out", { splitDocId = doc.id })
-                                }
-                                if (doc.ocrText.isNotBlank()) {
-                                    RowIconButton(Compare, "Compare with another", { compareSource = doc.id })
-                                    RowIconButton(Translate, "Translate text", { translateDocId = doc.id })
-                                    RowIconButton(Summary, "Summarize text", { onSummarize(doc.id) })
-                                }
-                                RowIconButton(Upload, "Send to remote backup", { onSendRemote(doc.id) })
-                                RowIconButton(Next, "Open document", { onOpen(doc) })
-                            },
-                            onClick = { onOpen(doc) },
-                        )
-                    }
-                }
-            }
-        }
+    }
 
     if (showNewFolder) {
         KnuckleDialog(
@@ -614,11 +563,18 @@ private fun DocCard(
     ) {
         Icon(FileText, contentDescription = null, modifier = Modifier.size(32.dp))
         Spacer(Modifier.height(8.dp))
-        Text(doc.name, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
+        Text(
+            text = doc.name,
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
         Text(
             "${doc.pageCount} pages · ${formatDate(doc.updatedMs)}${tagLine(doc)}",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
         Spacer(Modifier.height(4.dp))
         Row(
@@ -677,6 +633,97 @@ private fun FolderCard(
         ) {
             RowIconButton(Merge, "Merge PDFs in folder", onMerge)
             RowIconButton(Delete, "Delete folder", onDelete)
+        }
+    }
+}
+
+/** Documents section: grid cards or swipeable rows, driven by the view toggle. */
+private fun LazyGridScope.DocsSection(
+    grid: Boolean,
+    visibleDocs: List<DocMeta>,
+    showEmpty: Boolean,
+    onOpen: (DocMeta) -> Unit,
+    onDelete: (Long) -> Unit,
+    onToggleFavorite: (Long) -> Unit,
+    onMoveDoc: (Long) -> Unit,
+    onEditTags: (Long) -> Unit,
+    onSplit: (Long) -> Unit,
+    onCompare: (Long) -> Unit,
+    onTranslate: (Long) -> Unit,
+    onSendRemote: (Long) -> Unit,
+    onSummarize: (Long) -> Unit,
+) {
+    if (showEmpty) {
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            EmptyState("Nothing here yet. Exported documents appear in this view.")
+        }
+    } else if (grid) {
+        items(visibleDocs, key = { it.id }) { doc ->
+            DocCard(
+                doc = doc,
+                onOpen = { onOpen(doc) },
+                onDelete = { onDelete(doc.id) },
+                onToggleFavorite = { onToggleFavorite(doc.id) },
+                onMove = { onMoveDoc(doc.id) },
+                onEditTags = { onEditTags(doc.id) },
+                onSplit = if (doc.isPdf) ({ onSplit(doc.id) }) else null,
+                onCompare = if (doc.ocrText.isNotBlank()) ({ onCompare(doc.id) }) else null,
+                onTranslate = if (doc.ocrText.isNotBlank()) ({ onTranslate(doc.id) }) else null,
+                onSendRemote = { onSendRemote(doc.id) },
+                onSummarize = if (doc.ocrText.isNotBlank()) ({ onSummarize(doc.id) }) else null,
+            )
+        }
+    } else {
+        items(
+            visibleDocs,
+            key = { it.id },
+            span = { GridItemSpan(maxLineSpan) },
+        ) { doc ->
+            val dismissState = rememberSwipeToDismissBoxState(
+                confirmValueChange = { value ->
+                    if (value == SwipeToDismissBoxValue.EndToStart) {
+                        onDelete(doc.id)
+                        true
+                    } else {
+                        false
+                    }
+                },
+            )
+            SwipeToDismissBox(
+                state = dismissState,
+                enableDismissFromStartToEnd = false,
+                backgroundContent = {
+                    if (dismissState.dismissDirection != SwipeToDismissBoxValue.Settled) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color(0xFFC62828)),
+                        ) {
+                        }
+                    }
+                },
+            ) {
+                ContentRow(
+                    title = doc.name,
+                    meta = "${doc.pageCount} pages · ${formatDate(doc.updatedMs)}${tagLine(doc)}",
+                    leading = { Icon(FileText, contentDescription = null) },
+                    trailing = {
+                        FavoriteButton(doc.favorite, { onToggleFavorite(doc.id) })
+                        RowIconButton(Tag, "Edit tags", { onEditTags(doc.id) })
+                        if (doc.isPdf) {
+                            RowIconButton(Split, "Split pages out", { onSplit(doc.id) })
+                        }
+                        if (doc.ocrText.isNotBlank()) {
+                            RowIconButton(Compare, "Compare with another", { onCompare(doc.id) })
+                            RowIconButton(Translate, "Translate text", { onTranslate(doc.id) })
+                            RowIconButton(Summary, "Summarize text", { onSummarize(doc.id) })
+                        }
+                        RowIconButton(Upload, "Send to remote backup", { onSendRemote(doc.id) })
+                        RowIconButton(Next, "Open document", { onOpen(doc) })
+                    },
+                    onClick = { onOpen(doc) },
+                )
+            }
         }
     }
 }
