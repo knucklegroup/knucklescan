@@ -191,6 +191,33 @@ val Image: ImageVector by lazy {
     }
 }
 
+/** Back chevron for retake/back actions. */
+val Back: ImageVector by lazy {
+    filledIcon("Back") {
+        path(fill = SolidColor(Color.Black)) {
+            moveTo(15f, 4f); lineTo(13f, 4f); lineTo(6f, 12f); lineTo(13f, 20f)
+            lineTo(15f, 20f); lineTo(9.5f, 12f); close()
+        }
+    }
+}
+
+/** Clockwise rotate arrow: near-full ring with a head. */
+val Rotate: ImageVector by lazy {
+    filledIcon("Rotate") {
+        path(
+            fill = null,
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 2.5f,
+        ) {
+            moveTo(19.2f, 9f)
+            arcTo(7.5f, 7.5f, 0f, true, false, 12f, 4.5f)
+        }
+        path(fill = SolidColor(Color.Black)) {
+            moveTo(12f, 1f); lineTo(17.5f, 7f); lineTo(8.5f, 8f); close()
+        }
+    }
+}
+
 /** Forward chevron. */
 val Next: ImageVector by lazy {
     filledIcon("Next") {
@@ -277,21 +304,6 @@ val Guides: ImageVector by lazy {
                 rect(x, y, x + 2.5f, y + 2.5f)
             }
         }
-    }
-}
-
-/** Tray with a down arrow, for gallery import. */
-val Import: ImageVector by lazy {
-    filledIcon("Import") {
-        path(fill = SolidColor(Color.Black)) {
-            moveTo(11f, 3f); lineTo(13f, 3f); lineTo(13f, 13f); lineTo(11f, 13f); close()
-            moveTo(7f, 8f); lineTo(12f, 13f); lineTo(17f, 8f); lineTo(17f, 10f)
-            lineTo(12f, 15f); lineTo(7f, 10f); close()
-        }
-        rect(3f, 15f, 21f, 17f)
-        rect(3f, 17f, 5f, 21f)
-        rect(19f, 17f, 21f, 21f)
-        rect(3f, 19f, 21f, 21f)
     }
 }
 

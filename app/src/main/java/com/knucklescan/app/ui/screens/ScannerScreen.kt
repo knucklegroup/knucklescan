@@ -29,12 +29,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.knucklescan.app.ui.components.SegmentedControl
+import com.knucklescan.app.ui.components.doubleTapToCapture
 import com.knucklescan.app.ui.icons.Capture
 import com.knucklescan.app.ui.icons.Close
 import com.knucklescan.app.ui.icons.Flash
 import com.knucklescan.app.ui.icons.Flip
 import com.knucklescan.app.ui.icons.Guides
-import com.knucklescan.app.ui.icons.Import
+import com.knucklescan.app.ui.icons.Image
 import com.knucklescan.app.ui.icons.Next
 import com.knucklescan.scanner.ColorMode
 import com.knucklescan.scanner.Quad
@@ -92,6 +93,11 @@ fun ScannerScreen(
     Box(modifier.fillMaxSize().background(Color.Black)) {
         if (hasPermission) {
             cameraView(Modifier.fillMaxSize())
+            // Double-tap to capture. Never consumes, so tap-to-focus keeps working.
+            Box(
+                Modifier.fillMaxSize()
+                    .doubleTapToCapture(onCapture, enabled = !capturing),
+            )
             quad?.let { detected -> QuadOverlay(detected, frameAspect, Modifier.fillMaxSize()) }
             if (guides) GuidesOverlay(Modifier.fillMaxSize())
         }
@@ -172,7 +178,7 @@ fun ScannerScreen(
                     )
                 }
                 IconButton(onClick = onImport) {
-                    Icon(Import, contentDescription = "Import photo", tint = Color.White)
+                    Icon(Image, contentDescription = "Import from gallery", tint = Color.White)
                 }
             }
         }

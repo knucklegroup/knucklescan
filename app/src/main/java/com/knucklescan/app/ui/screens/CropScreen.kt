@@ -37,8 +37,13 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
-import com.knucklescan.app.ui.components.OutlineButton
-import com.knucklescan.app.ui.components.PrimaryButton
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import com.knucklescan.app.ui.icons.Back
+import com.knucklescan.app.ui.icons.Check
+import com.knucklescan.app.ui.icons.Rotate
 import com.knucklescan.scanner.Point
 import com.knucklescan.scanner.Quad
 import com.knucklescan.scanner.createQuad
@@ -202,20 +207,32 @@ fun CropScreen(
             }
         }
         Row(
-            Modifier.fillMaxWidth().padding(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            OutlineButton("Retake", onRetake)
-            OutlineButton(
-                "Rotate",
-                {
+            IconButton(onClick = onRetake) {
+                Icon(Back, contentDescription = "Retake")
+            }
+            IconButton(
+                onClick = {
                     corners = corners.map { Point(1.0 - it.y, it.x) }
                     scale = MIN_SCALE
                     offset = Offset.Zero
                     turns = (turns + 1) % 4
                 },
-            )
-            PrimaryButton("Apply", { onApply(createQuad(corners), turns * 90) })
+            ) {
+                Icon(Rotate, contentDescription = "Rotate 90 degrees")
+            }
+            FilledIconButton(
+                onClick = { onApply(createQuad(corners), turns * 90) },
+                colors = IconButtonDefaults.filledIconButtonColors(
+                    containerColor = MaterialTheme.colorScheme.onBackground,
+                    contentColor = MaterialTheme.colorScheme.background,
+                ),
+            ) {
+                Icon(Check, contentDescription = "Apply crop")
+            }
         }
     }
 }

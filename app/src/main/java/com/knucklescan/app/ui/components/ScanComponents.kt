@@ -125,10 +125,10 @@ fun <T> SegmentedControl(
 
 /** Small icon affordance with a short label. */
 @Composable
-fun ToolButton(icon: ImageVector, label: String, onClick: () -> Unit) {
+fun ToolButton(icon: ImageVector, label: String, onClick: () -> Unit, enabled: Boolean = true) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.clickable(onClick = onClick).padding(8.dp),
+        modifier = Modifier.clickable(onClick = onClick, enabled = enabled).padding(8.dp),
     ) {
         Icon(icon, contentDescription = label)
         Spacer(Modifier.height(4.dp))
