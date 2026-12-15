@@ -1,11 +1,16 @@
 <p align="center">
-  <img src="app/src/main/res/mipmap-xxxhdpi/ic_launcher.png" width="120" alt="KnuckleScan logo" />
+  <img src="docs/images/logo.png" width="180" alt="KnuckleScan logo" />
 </p>
 
 <h1 align="center">KnuckleScan</h1>
 
 <p align="center">
   <strong>A private, on-device document scanner for Android.</strong><br />
+  Your documents never leave your phone.<br />
+  Free software. No accounts. No cloud.
+</p>
+
+<p align="center">
   It captures pages with the camera and corrects perspective.
   It exports multi-page PDFs and JPEGs.
   It also includes OCR, annotations, semantic search, and self-hosted sync.
