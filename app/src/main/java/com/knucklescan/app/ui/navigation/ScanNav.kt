@@ -30,9 +30,13 @@ import androidx.core.content.ContextCompat
 import com.knucklescan.app.camera.DocCamera
 import com.knucklescan.app.data.BatchStore
 import com.knucklescan.app.data.DocMeta
+import com.knucklescan.app.data.InkPoint
+import com.knucklescan.app.data.InkStroke
 import com.knucklescan.app.data.LibraryStore
+import com.knucklescan.app.data.PageMeta
 import com.knucklescan.app.data.PageStore
 import com.knucklescan.app.data.SettingsStore
+import com.knucklescan.app.data.SignatureStore
 import com.knucklescan.app.data.toQuad
 import com.knucklescan.app.export.ExportRunner
 import com.knucklescan.app.ocr.TessOcr
@@ -99,6 +103,8 @@ fun ScanNav(modifier: Modifier = Modifier) {
     val bgExecutor = remember { Executors.newSingleThreadExecutor() }
 
     val pageStore = remember { PageStore(context) }
+    val signatureStore = remember { SignatureStore(context) }
+    var previewNotice by remember { mutableStateOf<String?>(null) }
     val batchStore = remember { BatchStore(pageStore) }
     val libraryStore = remember { LibraryStore(context) }
     val settingsStore = remember { SettingsStore(context) }
@@ -388,6 +394,91 @@ fun ScanNav(modifier: Modifier = Modifier) {
         }
     }
 
+    /** Renders normalized signature strokes onto a transparent 900x300 card. */
+    fun renderSignature(strokes: List<List<InkPoint>>): android.graphics.Bitmap {
+        val bitmap = android.graphics.Bitmap.createBitmap(900, 300, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(bitmap)
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            style = android.graphics.Paint.Style.STROKE
+            strokeJoin = android.graphics.Paint.Join.ROUND
+            strokeCap = android.graphics.Paint.Cap.ROUND
+            strokeWidth = 9f
+            color = android.graphics.Color.BLACK
+        }
+        for (stroke in strokes) {
+            val path = android.graphics.Path()
+            path.moveTo(stroke[0].x * 900f, stroke[0].y * 300f)
+            stroke.drop(1).forEach { path.lineTo(it.x * 900f, it.y * 300f) }
+            canvas.drawPath(path, paint)
+        }
+        return bitmap
+    }
+
+    /** Burns freehand strokes (and an optional fresh signature stamp) into a page. */
+    fun saveAnnotations(meta: PageMeta, strokes: List<InkStroke>, sig: List<List<InkPoint>>?) {
+        if (capturing) return
+        capturing = true
+        previewNotice = null
+        scope.launch(Dispatchers.IO) {
+            try {
+                val bytes = pageStore.loadPageBytes(meta.fileName)
+                val base = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                    ?: throw IllegalStateException("Decode failed for ${meta.fileName}")
+                val out = base.copy(android.graphics.Bitmap.Config.ARGB_8888, true)
+                base.recycle()
+                val canvas = android.graphics.Canvas(out)
+                val penW = (out.width / 300f).coerceAtLeast(3f)
+                for (stroke in strokes.filter { it.isValid }) {
+                    val paint = android.graphics.Paint(
+                        android.graphics.Paint.ANTI_ALIAS_FLAG,
+                    ).apply {
+                        style = android.graphics.Paint.Style.STROKE
+                        strokeJoin = android.graphics.Paint.Join.ROUND
+                        strokeCap = android.graphics.Paint.Cap.ROUND
+                        strokeWidth = if (stroke.highlight) penW * 7f else penW
+                        color = if (stroke.highlight) {
+                            android.graphics.Color.argb(110, 150, 150, 150)
+                        } else {
+                            android.graphics.Color.BLACK
+                        }
+                    }
+                    val path = android.graphics.Path()
+                    path.moveTo(stroke.points[0].x, stroke.points[0].y)
+                    stroke.points.drop(1).forEach { path.lineTo(it.x, it.y) }
+                    canvas.drawPath(path, paint)
+                }
+                val sigStrokes = sig?.filter { it.size >= 2 }.orEmpty()
+                if (sigStrokes.isNotEmpty()) {
+                    val sigBitmap = renderSignature(sigStrokes)
+                    signatureStore.save(sigBitmap)
+                    val w = out.width / 3f
+                    val scale = w / sigBitmap.width
+                    val h = sigBitmap.height * scale
+                    val margin = out.width / 24f
+                    val dst = android.graphics.RectF(
+                        out.width - margin - w,
+                        out.height - margin - h,
+                        out.width - margin,
+                        out.height - margin,
+                    )
+                    canvas.drawBitmap(sigBitmap, null, dst, null)
+                    sigBitmap.recycle()
+                }
+                val jpeg = java.io.ByteArrayOutputStream().use { bos ->
+                    out.compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, bos)
+                    bos.toByteArray()
+                }
+                out.recycle()
+                pageStore.overwritePage(meta.fileName, jpeg)
+                previewRefresh++
+            } catch (e: Exception) {
+                previewNotice = "Annotate failed: ${e.message}"
+            } finally {
+                capturing = false
+            }
+        }
+    }
+
     fun capture() {
         if (capturing) return
         capturing = true
@@ -551,6 +642,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
                 index = batch.pages.indexOf(previewing).coerceAtLeast(0),
                 version = previewRefresh,
                 busy = capturing,
+                notice = previewNotice,
                 loadBitmap = ::loadPreviewBitmap,
                 onIndexChange = { i ->
                     batch.pages.getOrNull(i)?.let { previewId = it.id }
@@ -567,6 +659,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
                     batch = batch.remove(meta.id)
                     previewId = null
                 },
+                onSaveAnnotations = { meta, strokes, sig -> saveAnnotations(meta, strokes, sig) },
                 modifier = screenModifier,
             )
             else -> when (tab) {

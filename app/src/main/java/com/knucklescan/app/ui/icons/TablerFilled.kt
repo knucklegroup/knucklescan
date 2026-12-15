@@ -2,6 +2,8 @@ package com.knucklescan.app.ui.icons
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
@@ -264,6 +266,47 @@ val Split: ImageVector by lazy {
         rect(4f, 3f, 20f, 8f)
         rect(4f, 11f, 10f, 21f)
         rect(14f, 11f, 20f, 21f)
+    }
+}
+
+/** Diagonal pen with a nib: annotate. */
+val Pen: ImageVector by lazy {
+    filledIcon("Pen") {
+        path(fill = SolidColor(Color.Black)) {
+            moveTo(5f, 19f); lineTo(6.5f, 13.5f); lineTo(16.5f, 3.5f)
+            lineTo(20.5f, 7.5f); lineTo(10.5f, 17.5f); close()
+        }
+        path(fill = SolidColor(Color.Black)) {
+            moveTo(3f, 21f); lineTo(8f, 16f); lineTo(9f, 20.5f); close()
+        }
+    }
+}
+
+/** Marker pen pointing right: highlight. */
+val Marker: ImageVector by lazy {
+    filledIcon("Marker") {
+        rect(3f, 9f, 17f, 15f)
+        path(fill = SolidColor(Color.Black)) {
+            moveTo(17f, 9f); lineTo(21f, 12f); lineTo(17f, 15f); close()
+        }
+    }
+}
+
+/** Pen-line squiggle: signature. A signature is a stroke, so it is drawn. */
+val Sign: ImageVector by lazy {
+    filledIcon("Sign") {
+        path(
+            fill = null,
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 2.2f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+        ) {
+            moveTo(3f, 16f)
+            curveTo(6f, 8f, 8f, 8f, 10f, 14f)
+            curveTo(12f, 20f, 14f, 20f, 15f, 12f)
+            curveTo(15.5f, 8f, 18f, 8f, 21f, 13f)
+        }
     }
 }
 

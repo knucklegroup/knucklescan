@@ -40,14 +40,22 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import com.knucklescan.app.data.InkPoint
+import com.knucklescan.app.data.InkStroke
+import com.knucklescan.app.data.InkTool
 import com.knucklescan.app.data.PageMeta
 import com.knucklescan.app.ui.components.RowIconButton
 import com.knucklescan.app.ui.components.SegmentedControl
 import com.knucklescan.app.ui.components.ToolButton
+import com.knucklescan.app.ui.icons.Back
+import com.knucklescan.app.ui.icons.Check
 import com.knucklescan.app.ui.icons.Close
 import com.knucklescan.app.ui.icons.Crop
 import com.knucklescan.app.ui.icons.Delete
+import com.knucklescan.app.ui.icons.Marker
+import com.knucklescan.app.ui.icons.Pen
 import com.knucklescan.app.ui.icons.Rotate
+import com.knucklescan.app.ui.icons.Sign
 import com.knucklescan.scanner.ColorMode
 
 // One page in the preview pager: processed bitmap with its title,
@@ -67,6 +75,7 @@ fun PagePreviewScreen(
     index: Int,
     version: Int,
     busy: Boolean,
+    notice: String?,
     loadBitmap: suspend (PageMeta) -> Bitmap?,
     onIndexChange: (Int) -> Unit,
     onBack: () -> Unit,
@@ -74,6 +83,7 @@ fun PagePreviewScreen(
     onRotate: (PageMeta) -> Unit,
     onFilter: (PageMeta, ColorMode) -> Unit,
     onDelete: (PageMeta) -> Unit,
+    onSaveAnnotations: (PageMeta, List<InkStroke>, List<List<InkPoint>>?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     BackHandler(onBack = onBack)
@@ -92,20 +102,39 @@ fun PagePreviewScreen(
     val current = pages.getOrNull(pagerState.currentPage)
     // Pages zoomed past 1x lock sideways swiping until pinched back.
     val zoomed = remember { mutableStateMapOf<Long, Boolean>() }
+    var annotating by remember { mutableStateOf(false) }
+    var inkTool by remember { mutableStateOf(InkTool.PEN) }
+    var showSign by remember { mutableStateOf(false) }
+    var pendingSig by remember { mutableStateOf<List<List<InkPoint>>?>(null) }
+    var strokes by remember(current?.meta?.id) { mutableStateOf(listOf<InkStroke>()) }
+
+    fun exitAnnotate() {
+        annotating = false
+        strokes = emptyList()
+        pendingSig = null
+    }
 
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Row(
             Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            RowIconButton(Close, "Back to pages", onBack)
+            if (annotating) {
+                RowIconButton(Close, "Discard annotations", ::exitAnnotate)
+            } else {
+                RowIconButton(Close, "Back to pages", onBack)
+            }
             Column(Modifier.weight(1f)) {
                 Text(
-                    current?.title ?: "",
+                    if (annotating) "Annotate" else current?.title ?: "",
                     style = MaterialTheme.typography.titleMedium,
                 )
                 Text(
-                    current?.subtitle ?: "",
+                    if (annotating) {
+                        "Draw with one finger" + (pendingSig?.let { " · signature ready" } ?: "")
+                    } else {
+                        (current?.subtitle ?: "") + (notice?.let { " · $it" } ?: "")
+                    },
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -116,18 +145,70 @@ fun PagePreviewScreen(
             key = { pages[it].meta.id },
             modifier = Modifier.weight(1f).fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            userScrollEnabled = zoomed[current?.meta?.id] != true,
+            userScrollEnabled = !annotating && zoomed[current?.meta?.id] != true,
         ) { page ->
             val item = pages[page]
-            ZoomablePageImage(
-                meta = item.meta,
-                version = version,
-                loadBitmap = loadBitmap,
-                onZoomed = { zoomed[item.meta.id] = it },
-                onDisposePage = { zoomed.remove(item.meta.id) },
+            if (annotating && page == pagerState.currentPage) {
+                AnnotateCanvas(
+                    meta = item.meta,
+                    tool = inkTool,
+                    strokes = strokes,
+                    loadBitmap = loadBitmap,
+                    onStroke = { strokes = strokes + it },
+                )
+            } else {
+                ZoomablePageImage(
+                    meta = item.meta,
+                    version = version,
+                    loadBitmap = loadBitmap,
+                    onZoomed = { zoomed[item.meta.id] = it },
+                    onDisposePage = { zoomed.remove(item.meta.id) },
+                )
+            }
+        }
+        if (annotating) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ToolButton(Pen, "Pen", { inkTool = InkTool.PEN }, enabled = !busy)
+                ToolButton(Marker, "Highlight", { inkTool = InkTool.HIGHLIGHT }, enabled = !busy)
+                ToolButton(
+                    Back,
+                    "Undo",
+                    { strokes = strokes.dropLast(1) },
+                    enabled = !busy && strokes.isNotEmpty(),
+                )
+                ToolButton(
+                    Delete,
+                    "Clear",
+                    { strokes = emptyList(); pendingSig = null },
+                    enabled = !busy && (strokes.isNotEmpty() || pendingSig != null),
+                )
+                ToolButton(Sign, "Sign", { showSign = true }, enabled = !busy)
+                ToolButton(
+                    Check,
+                    "Save",
+                    {
+                        current?.meta?.let { onSaveAnnotations(it, strokes, pendingSig) }
+                        exitAnnotate()
+                    },
+                    enabled = !busy && (strokes.isNotEmpty() || pendingSig != null),
+                    emphasized = true,
+                )
+            }
+        }
+        if (annotating && showSign) {
+            SignatureDialog(
+                onDismiss = { showSign = false },
+                onSave = {
+                    pendingSig = it
+                    showSign = false
+                },
             )
         }
-        Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+        if (!annotating) Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
             Text(
                 "Filter",
                 style = MaterialTheme.typography.labelMedium,
@@ -169,6 +250,16 @@ fun PagePreviewScreen(
                     { current?.meta?.let(onAdjust) },
                     enabled = !busy && current != null,
                     emphasized = true,
+                )
+                ToolButton(
+                    Pen,
+                    "Annotate",
+                    {
+                        strokes = emptyList()
+                        pendingSig = null
+                        annotating = true
+                    },
+                    enabled = !busy && current != null,
                 )
                 ToolButton(
                     Delete,
