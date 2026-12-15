@@ -201,19 +201,20 @@ val Back: ImageVector by lazy {
     }
 }
 
-/** Clockwise rotate arrow: near-full ring with a head. */
+/** Clockwise circular arrow: solid band with a solid head, fully filled. */
 val Rotate: ImageVector by lazy {
     filledIcon("Rotate") {
-        path(
-            fill = null,
-            stroke = SolidColor(Color.Black),
-            strokeLineWidth = 2.5f,
-        ) {
-            moveTo(19.2f, 9f)
-            arcTo(7.5f, 7.5f, 0f, true, false, 12f, 4.5f)
+        // Band: outer r=8.5, inner r=5 around (12,12), 310 degrees with
+        // the gap at the top; the head sits at the leading (right) end.
+        path(fill = SolidColor(Color.Black)) {
+            moveTo(15.59f, 4.30f)
+            arcTo(8.5f, 8.5f, 0f, true, true, 8.41f, 4.30f)
+            lineTo(9.89f, 7.47f)
+            arcTo(5f, 5f, 0f, true, false, 14.11f, 7.47f)
+            close()
         }
         path(fill = SolidColor(Color.Black)) {
-            moveTo(12f, 1f); lineTo(17.5f, 7f); lineTo(8.5f, 8f); close()
+            moveTo(17.3f, 4f); lineTo(12.28f, 3.86f); lineTo(13.98f, 0.24f); close()
         }
     }
 }

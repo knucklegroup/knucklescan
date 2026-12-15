@@ -462,11 +462,16 @@ fun ScanNav(modifier: Modifier = Modifier) {
                         }
                     }
                 },
+                onBack = {
+                    // Back never deletes: the page stays in the batch.
+                    croppingId = null
+                },
                 onRetake = {
                     val meta = cropping
                     scope.launch(Dispatchers.IO) { pageStore.delete(meta) }
                     batch = batch.remove(meta.id)
                     croppingId = null
+                    tab = Tab.Scan
                 },
                 modifier = screenModifier,
             )

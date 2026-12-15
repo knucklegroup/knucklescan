@@ -2,6 +2,7 @@ package com.knucklescan.app.ui.screens
 
 import android.graphics.Bitmap
 import android.graphics.Matrix
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -44,6 +45,7 @@ import androidx.compose.material3.IconButtonDefaults
 import com.knucklescan.app.ui.icons.Back
 import com.knucklescan.app.ui.icons.Check
 import com.knucklescan.app.ui.icons.Rotate
+import com.knucklescan.app.ui.icons.ScanCorners
 import com.knucklescan.scanner.Point
 import com.knucklescan.scanner.Quad
 import com.knucklescan.scanner.createQuad
@@ -62,9 +64,13 @@ fun CropScreen(
     image: Bitmap?,
     initial: Quad,
     onApply: (Quad, Int) -> Unit,
+    onBack: () -> Unit,
     onRetake: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // System back only closes the screen; the page is kept. Deleting is
+    // always the explicit retake action.
+    BackHandler(onBack = onBack)
     var corners by remember(initial) {
         mutableStateOf(listOf(initial.topLeft, initial.topRight, initial.bottomRight, initial.bottomLeft))
     }
@@ -211,8 +217,8 @@ fun CropScreen(
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onRetake) {
-                Icon(Back, contentDescription = "Retake")
+            IconButton(onClick = onBack) {
+                Icon(Back, contentDescription = "Back, keep this page")
             }
             IconButton(
                 onClick = {
@@ -223,6 +229,9 @@ fun CropScreen(
                 },
             ) {
                 Icon(Rotate, contentDescription = "Rotate 90 degrees")
+            }
+            IconButton(onClick = onRetake) {
+                Icon(ScanCorners, contentDescription = "Retake, discard this page")
             }
             FilledIconButton(
                 onClick = { onApply(createQuad(corners), turns * 90) },
