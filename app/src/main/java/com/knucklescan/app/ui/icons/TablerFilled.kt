@@ -173,6 +173,24 @@ val Delete: ImageVector by lazy {
     }
 }
 
+/** Picture: frame with sun and mountains, for image export. */
+val Image: ImageVector by lazy {
+    filledIcon("Image") {
+        path(
+            fill = SolidColor(Color.Black),
+            pathFillType = androidx.compose.ui.graphics.PathFillType.EvenOdd,
+        ) {
+            moveTo(3f, 5f); lineTo(21f, 5f); lineTo(21f, 19f); lineTo(3f, 19f); close()
+            moveTo(5f, 7f); lineTo(5f, 17f); lineTo(19f, 17f); lineTo(19f, 7f); close()
+        }
+        rect(8.5f, 8.5f, 11f, 11f)
+        path(fill = SolidColor(Color.Black)) {
+            moveTo(5f, 17f); lineTo(10f, 11f); lineTo(14f, 15f); lineTo(16f, 13f)
+            lineTo(19f, 17f); close()
+        }
+    }
+}
+
 /** Forward chevron. */
 val Next: ImageVector by lazy {
     filledIcon("Next") {
@@ -188,5 +206,105 @@ val Plus: ImageVector by lazy {
     filledIcon("Plus") {
         rect(11f, 4f, 13f, 20f)
         rect(4f, 11f, 20f, 13f)
+    }
+}
+
+/** Magnifier: octagon ring with a handle. */
+val Search: ImageVector by lazy {
+    filledIcon("Search") {
+        path(
+            fill = SolidColor(Color.Black),
+            pathFillType = androidx.compose.ui.graphics.PathFillType.EvenOdd,
+        ) {
+            moveTo(19f, 11f); lineTo(16.7f, 16.7f); lineTo(11f, 19f); lineTo(5.3f, 16.7f)
+            lineTo(3f, 11f); lineTo(5.3f, 5.3f); lineTo(11f, 3f); lineTo(16.7f, 5.3f); close()
+            moveTo(16f, 11f); lineTo(14.5f, 14.5f); lineTo(11f, 16f); lineTo(7.5f, 14.5f)
+            lineTo(6f, 11f); lineTo(7.5f, 7.5f); lineTo(11f, 6f); lineTo(14.5f, 7.5f); close()
+        }
+        path(fill = SolidColor(Color.Black)) {
+            moveTo(15.5f, 15.5f); lineTo(17f, 14f); lineTo(22f, 19f); lineTo(20.5f, 20.5f); close()
+        }
+    }
+}
+
+/** Five-point star; tint decides favorite state. */
+val Star: ImageVector by lazy {
+    filledIcon("Star") {
+        path(fill = SolidColor(Color.Black)) {
+            moveTo(12f, 2.5f); lineTo(14.9f, 8.7f); lineTo(21.5f, 9.4f); lineTo(16.6f, 13.9f)
+            lineTo(18f, 20.4f); lineTo(12f, 17.1f); lineTo(6f, 20.4f); lineTo(7.4f, 13.9f)
+            lineTo(2.5f, 9.4f); lineTo(9.1f, 8.7f); close()
+        }
+    }
+}
+
+/** Four squares for grid view. */
+val Grid: ImageVector by lazy {
+    filledIcon("Grid") {
+        rect(3f, 3f, 10f, 10f)
+        rect(14f, 3f, 21f, 10f)
+        rect(3f, 14f, 10f, 21f)
+        rect(14f, 14f, 21f, 21f)
+    }
+}
+
+/** Three bars for list view. */
+val List: ImageVector by lazy {
+    filledIcon("List") {
+        rect(4f, 5f, 20f, 7f)
+        rect(4f, 11f, 20f, 13f)
+        rect(4f, 17f, 20f, 19f)
+    }
+}
+
+/** Lightning bolt for flash. */
+val Flash: ImageVector by lazy {
+    filledIcon("Flash") {
+        path(fill = SolidColor(Color.Black)) {
+            moveTo(13f, 2f); lineTo(5f, 14f); lineTo(11f, 14f); lineTo(9f, 22f)
+            lineTo(19f, 9f); lineTo(13f, 9f); close()
+        }
+    }
+}
+
+/** Nine dots for alignment guides. */
+val Guides: ImageVector by lazy {
+    filledIcon("Guides") {
+        for (r in 0..2) {
+            for (c in 0..2) {
+                val x = 5f + c * 7f
+                val y = 5f + r * 7f
+                rect(x, y, x + 2.5f, y + 2.5f)
+            }
+        }
+    }
+}
+
+/** Tray with a down arrow, for gallery import. */
+val Import: ImageVector by lazy {
+    filledIcon("Import") {
+        path(fill = SolidColor(Color.Black)) {
+            moveTo(11f, 3f); lineTo(13f, 3f); lineTo(13f, 13f); lineTo(11f, 13f); close()
+            moveTo(7f, 8f); lineTo(12f, 13f); lineTo(17f, 8f); lineTo(17f, 10f)
+            lineTo(12f, 15f); lineTo(7f, 10f); close()
+        }
+        rect(3f, 15f, 21f, 17f)
+        rect(3f, 17f, 5f, 21f)
+        rect(19f, 17f, 21f, 21f)
+        rect(3f, 19f, 21f, 21f)
+    }
+}
+
+/** Opposing arrows for flipping front/back camera. */
+val Flip: ImageVector by lazy {
+    filledIcon("Flip") {
+        rect(4f, 7f, 17f, 9f)
+        path(fill = SolidColor(Color.Black)) {
+            moveTo(17f, 4f); lineTo(23f, 8f); lineTo(17f, 12f); close()
+        }
+        rect(7f, 15f, 20f, 17f)
+        path(fill = SolidColor(Color.Black)) {
+            moveTo(7f, 12f); lineTo(1f, 16f); lineTo(7f, 20f); close()
+        }
     }
 }

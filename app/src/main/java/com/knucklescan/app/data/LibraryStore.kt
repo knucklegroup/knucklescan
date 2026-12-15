@@ -19,12 +19,48 @@ class LibraryStore(private val context: Context) {
     private val indexFile = File(context.filesDir, "library.json").apply {
         if (!exists()) writeText("[]")
     }
+    private val foldersFile = File(context.filesDir, "folders.json").apply {
+        if (!exists()) writeText("[]")
+    }
 
     @Synchronized
     fun list(): List<DocMeta> = try {
         json.decodeFromString(ListSerializer(DocMeta.serializer()), indexFile.readText())
     } catch (_: Exception) {
         emptyList()
+    }
+
+    @Synchronized
+    fun listFolders(): List<FolderMeta> = try {
+        json.decodeFromString(ListSerializer(FolderMeta.serializer()), foldersFile.readText())
+    } catch (_: Exception) {
+        emptyList()
+    }
+
+    @Synchronized
+    private fun saveFolders(folders: List<FolderMeta>) {
+        foldersFile.writeText(json.encodeToString(ListSerializer(FolderMeta.serializer()), folders))
+    }
+
+    fun addFolder(name: String): FolderMeta {
+        val clean = name.trim().take(60).ifEmpty { "Untitled" }
+        val entry = FolderMeta(System.currentTimeMillis(), clean, System.currentTimeMillis())
+        saveFolders(listFolders() + entry)
+        return entry
+    }
+
+    fun deleteFolder(id: Long) {
+        saveFolders(listFolders().filterNot { it.id == id })
+        val docs = list().map { if (it.folderId == id) it.copy(folderId = null) else it }
+        save(docs)
+    }
+
+    fun moveDoc(id: Long, folderId: Long?) {
+        save(list().map { if (it.id == id) it.copy(folderId = folderId) else it })
+    }
+
+    fun toggleFavorite(id: Long) {
+        save(list().map { if (it.id == id) it.copy(favorite = !it.favorite) else it })
     }
 
     @Synchronized

@@ -6,12 +6,14 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -22,17 +24,24 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.knucklescan.app.ui.components.SegmentedControl
 import com.knucklescan.app.ui.icons.Capture
+import com.knucklescan.app.ui.icons.Close
+import com.knucklescan.app.ui.icons.Flash
+import com.knucklescan.app.ui.icons.Flip
+import com.knucklescan.app.ui.icons.Guides
+import com.knucklescan.app.ui.icons.Import
+import com.knucklescan.app.ui.icons.Next
 import com.knucklescan.scanner.ColorMode
 import com.knucklescan.scanner.Quad
 
-// Camera screen: viewfinder, live quad outline, enhancement-mode selector,
-// shutter. The camera preview is provided by the caller so capture,
-// analysis, and lifecycle stay in one owner.
+// Full-bleed camera: preview fills the screen, controls float over it.
+// Top corners hold close and next; the ring shutter floats above a bottom
+// toolbar with flip, flash, guides, and gallery import.
 
 private val Modes = listOf(ColorMode.COLOR, ColorMode.GRAYSCALE, ColorMode.BLACK_AND_WHITE)
 
@@ -43,19 +52,28 @@ private fun modeLabel(mode: ColorMode): String = when (mode) {
     ColorMode.BLACK_AND_WHITE -> "B&W"
 }
 
+private val ToolbarOff = Color(0xFF8A8A8A)
+
 @Composable
 fun ScannerScreen(
     pageCount: Int,
     mode: ColorMode,
     quad: Quad?,
-    /** Width over height of the frame the quad was detected in; null stretches. */
     frameAspect: Float?,
+    guides: Boolean,
+    torchOn: Boolean,
     capturing: Boolean,
     notice: String?,
     hasPermission: Boolean,
     onPermissionChange: (Boolean) -> Unit,
     onModeChange: (ColorMode) -> Unit,
     onCapture: () -> Unit,
+    onClose: () -> Unit,
+    onNext: () -> Unit,
+    onFlip: () -> Unit,
+    onTorch: () -> Unit,
+    onGuides: () -> Unit,
+    onImport: () -> Unit,
     cameraView: @Composable (Modifier) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -71,53 +89,122 @@ fun ScannerScreen(
         if (!granted) launcher.launch(Manifest.permission.CAMERA)
     }
 
-    Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        Box(Modifier.weight(1f).fillMaxWidth().background(Color.Black)) {
-            if (hasPermission) {
-                cameraView(Modifier.fillMaxSize())
-                quad?.let { detected -> QuadOverlay(detected, frameAspect, Modifier.fillMaxSize()) }
-                Text(
-                    text = when {
-                        notice != null -> notice
-                        capturing -> "Processing…"
-                        quad != null -> "Document found"
-                        else -> "Point at a document"
-                    },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = Color.White,
-                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 16.dp),
-                )
-            } else {
-                Text(
-                    text = "Camera access is needed to scan.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White,
-                    modifier = Modifier.align(Alignment.Center),
-                )
-            }
+    Box(modifier.fillMaxSize().background(Color.Black)) {
+        if (hasPermission) {
+            cameraView(Modifier.fillMaxSize())
+            quad?.let { detected -> QuadOverlay(detected, frameAspect, Modifier.fillMaxSize()) }
+            if (guides) GuidesOverlay(Modifier.fillMaxSize())
         }
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            SegmentedControl(
-                options = Modes,
-                selected = mode,
-                label = ::modeLabel,
-                onSelect = onModeChange,
-                modifier = Modifier.weight(1f),
-            )
+            IconButton(onClick = onClose) {
+                Icon(Close, contentDescription = "Close camera", tint = Color.White)
+            }
+        }
+        Box(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp)) {
+            IconButton(onClick = onNext, enabled = pageCount > 0, modifier = Modifier.align(Alignment.TopEnd)) {
+                Icon(Next, contentDescription = "Review pages", tint = Color.White)
+            }
+        }
+        Text(
+            text = when {
+                notice != null -> notice
+                capturing -> "Processing…"
+                quad != null -> "Document found"
+                else -> "Point at a document"
+            },
+            style = MaterialTheme.typography.labelMedium,
+            color = Color.White,
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = 64.dp),
+        )
+        if (!hasPermission) {
             Text(
-                text = "$pageCount pages",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 12.dp),
+                text = "Camera access is needed to scan.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.White,
+                modifier = Modifier.align(Alignment.Center),
             )
         }
-        Box(Modifier.fillMaxWidth().padding(bottom = 24.dp), contentAlignment = Alignment.Center) {
-            IconButton(onClick = onCapture, enabled = hasPermission && !capturing) {
-                Icon(Capture, contentDescription = "Capture page", tint = MaterialTheme.colorScheme.primary)
+        Column(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.padding(bottom = 12.dp),
+            ) {
+                SegmentedControl(
+                    options = Modes,
+                    selected = mode,
+                    label = ::modeLabel,
+                    onSelect = onModeChange,
+                )
+                Text(
+                    text = "$pageCount",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color.White,
+                )
             }
+            ShutterButton(onClick = onCapture, enabled = hasPermission && !capturing)
+            Row(
+                Modifier.fillMaxWidth().background(Color.Black).padding(vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onFlip) {
+                    Icon(Flip, contentDescription = "Flip camera", tint = Color.White)
+                }
+                IconButton(onClick = onTorch) {
+                    Icon(
+                        Flash,
+                        contentDescription = "Flash",
+                        tint = if (torchOn) Color.White else ToolbarOff,
+                    )
+                }
+                IconButton(onClick = onGuides) {
+                    Icon(
+                        Guides,
+                        contentDescription = "Alignment guides",
+                        tint = if (guides) Color.White else ToolbarOff,
+                    )
+                }
+                IconButton(onClick = onImport) {
+                    Icon(Import, contentDescription = "Import photo", tint = Color.White)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShutterButton(onClick: () -> Unit, enabled: Boolean) {
+    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(bottom = 8.dp)) {
+        Canvas(Modifier.size(84.dp)) {
+            drawCircle(
+                Color.White,
+                radius = size.minDimension / 2f - 3f,
+                style = Stroke(width = 6f),
+            )
+        }
+        IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(64.dp)) {
+            Icon(Capture, contentDescription = "Capture page", tint = Color.White, modifier = Modifier.size(52.dp))
+        }
+    }
+}
+
+/** Rule-of-thirds alignment guides. */
+@Composable
+private fun GuidesOverlay(modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val color = Color.White.copy(alpha = 0.5f)
+        for (i in 1..2) {
+            val x = size.width * i / 3f
+            drawLine(color, Offset(x, 0f), Offset(x, size.height), strokeWidth = 2f)
+            val y = size.height * i / 3f
+            drawLine(color, Offset(0f, y), Offset(size.width, y), strokeWidth = 2f)
         }
     }
 }
@@ -142,7 +229,6 @@ private fun QuadOverlay(quad: Quad, frameAspect: Float?, modifier: Modifier = Mo
                 Offset((it.x * size.width).toFloat(), (it.y * size.height).toFloat())
             }
         })
-        // Dim everything outside the document so the border reads clearly.
         val scrim = androidx.compose.ui.graphics.Path().apply {
             fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd
             moveTo(0f, 0f); lineTo(size.width, 0f); lineTo(size.width, size.height); lineTo(0f, size.height); close()

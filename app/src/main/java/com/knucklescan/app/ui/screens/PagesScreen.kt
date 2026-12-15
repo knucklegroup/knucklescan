@@ -47,7 +47,7 @@ fun PagesScreen(
                         onClick = { onSelect(page.id) },
                         trailing = {
                             RowIconButton(Delete, "Delete page", { onDelete(page.id) })
-                            RowIconButton(Next, "Adjust page", { onSelect(page.id) })
+                            RowIconButton(Next, "Preview page", { onSelect(page.id) })
                         },
                     )
                 }

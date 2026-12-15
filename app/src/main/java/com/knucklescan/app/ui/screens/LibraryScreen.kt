@@ -1,64 +1,215 @@
 package com.knucklescan.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Divider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.knucklescan.app.data.DocMeta
+import com.knucklescan.app.data.FolderMeta
 import com.knucklescan.app.ui.components.ContentRow
 import com.knucklescan.app.ui.components.EmptyState
+import com.knucklescan.app.ui.components.PrimaryButton
 import com.knucklescan.app.ui.components.RowIconButton
 import com.knucklescan.app.ui.icons.Delete
 import com.knucklescan.app.ui.icons.FileText
+import com.knucklescan.app.ui.icons.Folder
+import com.knucklescan.app.ui.icons.Grid
+import com.knucklescan.app.ui.icons.List
 import com.knucklescan.app.ui.icons.Next
+import com.knucklescan.app.ui.icons.Plus
+import com.knucklescan.app.ui.icons.Search
+import com.knucklescan.app.ui.icons.Star
+import com.knucklescan.app.ui.state.DocFilter
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-// Library: finished documents, newest first. Tap to open, delete to remove.
-// Exported files also live in Download/knucklescan.
+// Documents hub: search, type filters, folders, favorites, and a list/grid
+// switch over exported documents. Offline and monochrome throughout.
+
+private fun filterLabel(filter: DocFilter): String = when (filter) {
+    DocFilter.ALL -> "All"
+    DocFilter.FAVORITES -> "Favorites"
+    DocFilter.PDF -> "PDF"
+    DocFilter.IMAGES -> "Images"
+}
 
 @Composable
 fun LibraryScreen(
     docs: List<DocMeta>,
+    folders: List<FolderMeta>,
+    currentFolderId: Long?,
+    query: String,
+    filter: DocFilter,
+    grid: Boolean,
+    onQueryChange: (String) -> Unit,
+    onFilterChange: (DocFilter) -> Unit,
+    onToggleView: () -> Unit,
+    onOpenFolder: (Long?) -> Unit,
+    onNewFolder: (String) -> Unit,
+    onDeleteFolder: (Long) -> Unit,
     onOpen: (DocMeta) -> Unit,
     onDelete: (Long) -> Unit,
+    onToggleFavorite: (Long) -> Unit,
+    onMove: (Long, Long?) -> Unit,
+    onNewScan: () -> Unit,
     onSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp)) {
+    var showNewFolder by remember { mutableStateOf(false) }
+    var newFolderName by remember { mutableStateOf("") }
+    var moveDocId by remember { mutableStateOf<Long?>(null) }
+
+    val folderName = folders.firstOrNull { it.id == currentFolderId }?.name
+    val visibleDocs = docs.filter { doc ->
+        (currentFolderId == null || doc.folderId == currentFolderId) &&
+            (query.isBlank() || doc.name.contains(query, ignoreCase = true)) &&
+            when (filter) {
+                DocFilter.ALL -> true
+                DocFilter.FAVORITES -> doc.favorite
+                DocFilter.PDF -> doc.isPdf
+                DocFilter.IMAGES -> !doc.isPdf
+            }
+    }
+    val counts = remember(docs) { docs.groupBy { it.folderId }.mapValues { it.value.size } }
+
+    Column(modifier.fillMaxSize()) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp),
+        ) {
             Text(
-                "Library",
-                style = MaterialTheme.typography.titleMedium,
+                folderName ?: "Library",
+                style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onBackground,
             )
             Spacer(Modifier.weight(1f))
             TextButton(onClick = onSettings) { Text("Settings") }
         }
-        if (docs.isEmpty()) {
-            EmptyState("Nothing saved yet. Exported documents appear here.")
+        OutlinedTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            placeholder = { Text("Search documents") },
+            leadingIcon = { Icon(Search, contentDescription = null) },
+            singleLine = true,
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+            ) {
+                DocFilter.entries.forEach { entry ->
+                    FilterChip(
+                        label = filterLabel(entry),
+                        selected = filter == entry,
+                        onClick = { onFilterChange(entry) },
+                    )
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            RowIconButton(if (grid) List else Grid, "Toggle view", onToggleView)
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        ) {
+            PrimaryButton("+ New", onNewScan, Modifier.weight(1f))
+        }
+        if (currentFolderId == null && query.isBlank() && filter == DocFilter.ALL) {
+            Text(
+                "Folders",
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+            folders.forEach { folder ->
+                ContentRow(
+                    title = folder.name,
+                    meta = "${counts[folder.id] ?: 0} items",
+                    leading = { Icon(Folder, contentDescription = null) },
+                    trailing = {
+                        RowIconButton(Delete, "Delete folder", { onDeleteFolder(folder.id) })
+                        RowIconButton(Next, "Open folder", { onOpenFolder(folder.id) })
+                    },
+                    onClick = { onOpenFolder(folder.id) },
+                )
+            }
+            TextButton(
+                onClick = { newFolderName = ""; showNewFolder = true },
+                modifier = Modifier.padding(start = 8.dp),
+            ) { Text("+ New folder") }
+        } else if (currentFolderId != null) {
+            TextButton(
+                onClick = { onOpenFolder(null) },
+                modifier = Modifier.padding(start = 8.dp),
+            ) { Text("< All documents") }
+        }
+        if (visibleDocs.isEmpty()) {
+            EmptyState("Nothing here yet. Exported documents appear in this view.")
+        } else if (grid) {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                contentPadding = PaddingValues(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                items(visibleDocs, key = { it.id }) { doc ->
+                    DocCard(
+                        doc = doc,
+                        onOpen = { onOpen(doc) },
+                        onDelete = { onDelete(doc.id) },
+                        onToggleFavorite = { onToggleFavorite(doc.id) },
+                        onMove = { moveDocId = doc.id },
+                    )
+                }
+            }
         } else {
             LazyColumn(Modifier.fillMaxSize()) {
-                items(docs, key = { it.id }) { doc ->
+                items(visibleDocs, key = { it.id }) { doc ->
                     ContentRow(
                         title = doc.name,
                         meta = "${doc.pageCount} pages · ${formatDate(doc.updatedMs)}",
                         leading = { Icon(FileText, contentDescription = null) },
                         trailing = {
-                            RowIconButton(Delete, "Delete document", { onDelete(doc.id) })
+                            FavoriteButton(doc.favorite, { onToggleFavorite(doc.id) })
                             RowIconButton(Next, "Open document", { onOpen(doc) })
                         },
                         onClick = { onOpen(doc) },
@@ -66,6 +217,138 @@ fun LibraryScreen(
                 }
             }
         }
+    }
+
+    if (showNewFolder) {
+        AlertDialog(
+            onDismissRequest = { showNewFolder = false },
+            title = { Text("New folder") },
+            text = {
+                OutlinedTextField(
+                    value = newFolderName,
+                    onValueChange = { newFolderName = it },
+                    placeholder = { Text("Folder name") },
+                    singleLine = true,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { onNewFolder(newFolderName); showNewFolder = false }) {
+                    Text("Create")
+                }
+            },
+            dismissButton = { TextButton(onClick = { showNewFolder = false }) { Text("Cancel") } },
+        )
+    }
+
+    val moving = docs.firstOrNull { it.id == moveDocId }
+    if (moving != null) {
+        var target by remember(moving) { mutableStateOf(moving.folderId) }
+        AlertDialog(
+            onDismissRequest = { moveDocId = null },
+            title = { Text("Move to folder") },
+            text = {
+                LazyColumn {
+                    item {
+                        FolderChoice(
+                            label = "All documents",
+                            selected = target == null,
+                            onClick = { target = null },
+                        )
+                    }
+                    items(folders, key = { it.id }) { folder ->
+                        FolderChoice(
+                            label = folder.name,
+                            selected = target == folder.id,
+                            onClick = { target = folder.id },
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { onMove(moving.id, target); moveDocId = null }) {
+                    Text("Move")
+                }
+            },
+            dismissButton = { TextButton(onClick = { moveDocId = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+private fun FilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Text(
+        text = label,
+        style = MaterialTheme.typography.labelMedium,
+        color = if (selected) MaterialTheme.colorScheme.onPrimary
+        else MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier
+            .background(
+                if (selected) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.surfaceVariant,
+                MaterialTheme.shapes.small,
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+    )
+}
+
+@Composable
+private fun FavoriteButton(favorite: Boolean, onClick: () -> Unit) {
+    androidx.compose.material3.IconButton(onClick = onClick) {
+        Icon(
+            Star,
+            contentDescription = if (favorite) "Unfavorite" else "Favorite",
+            tint = if (favorite) MaterialTheme.colorScheme.onBackground
+            else MaterialTheme.colorScheme.outline,
+        )
+    }
+}
+
+@Composable
+private fun DocCard(
+    doc: DocMeta,
+    onOpen: () -> Unit,
+    onDelete: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    onMove: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.medium)
+            .clickable(onClick = onOpen)
+            .padding(12.dp),
+    ) {
+        Icon(FileText, contentDescription = null, modifier = Modifier.height(32.dp))
+        Spacer(Modifier.height(8.dp))
+        Text(doc.name, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
+        Text(
+            "${doc.pageCount} pages · ${formatDate(doc.updatedMs)}",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(4.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            FavoriteButton(doc.favorite, onToggleFavorite)
+            Spacer(Modifier.weight(1f))
+            RowIconButton(Folder, "Move to folder", onMove)
+            RowIconButton(Delete, "Delete document", onDelete)
+        }
+    }
+}
+
+@Composable
+private fun FolderChoice(label: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 4.dp),
+    ) {
+        androidx.compose.material3.RadioButton(
+            selected = selected,
+            onClick = onClick,
+            colors = RadioButtonDefaults.colors(selectedColor = MaterialTheme.colorScheme.primary),
+        )
+        Text(label, style = MaterialTheme.typography.bodyLarge)
     }
 }
 

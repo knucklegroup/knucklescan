@@ -45,4 +45,15 @@ data class DocMeta(
     val uri: String,
     val pageCount: Int,
     val updatedMs: Long,
+    val folderId: Long? = null,
+    val favorite: Boolean = false,
+) {
+    val isPdf: Boolean get() = name.endsWith(".pdf", ignoreCase = true)
+}
+
+@Serializable
+data class FolderMeta(
+    val id: Long,
+    val name: String,
+    val updatedMs: Long,
 )

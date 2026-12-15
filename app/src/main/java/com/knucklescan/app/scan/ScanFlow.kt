@@ -48,13 +48,20 @@ class ScanFlow(
             rgba.release()
             try {
                 val segmentation = segmenter.runSegmentation(source)?.segmentation
-                val quadPx = segmentation?.let { seg ->
+                val rawQuad = segmentation?.let { seg ->
                     // detectDocumentQuad returns mask-space corners: scale to source pixels.
                     detectDocumentQuad(seg, ImageSize(source.width, source.height), Mode.CAPTURE)
                         ?.scaledTo(
                             seg.width.toDouble(), seg.height.toDouble(),
                             source.width.toDouble(), source.height.toDouble(),
                         )
+                }
+                // Hallucinated slivers are worse than no crop: fall back to full frame.
+                val quadPx = rawQuad?.takeIf {
+                    quadAreaPx(it) >= MIN_QUAD_AREA_RATIO * source.width * source.height
+                }
+                if (rawQuad != null && quadPx == null) {
+                    android.util.Log.i("ScanFlow", "quad rejected as too small: $rawQuad")
                 }
                 android.util.Log.i("ScanFlow", "quad=$quadPx source=${source.width}x${source.height}")
                 val auto = if (quadPx != null && segmentation != null) {
@@ -93,7 +100,11 @@ class ScanFlow(
             }
         }
 
-    /** Re-extracts a page after the user adjusts the quad. */
+    /**
+     * Re-extracts a page: new quad after a crop adjust, new mode after a
+     * filter change, or new rotation after a rotate. The file extension
+     * follows the mode, so color/B&W switches never leave stale bytes.
+     */
     suspend fun reprocess(meta: PageMeta, quad: Quad): PageMeta =
         withContext(Dispatchers.Default) {
             val bytes = withContext(Dispatchers.IO) { pages.loadSourceBytes(meta.sourceName) }
@@ -108,8 +119,17 @@ class ScanFlow(
                 } finally {
                     page.release()
                 }
-                withContext(Dispatchers.IO) { pages.overwritePage(meta.fileName, encoded) }
-                meta.copy(quad = quad.normalized())
+                val isPng = color == ColorMode.BLACK_AND_WHITE
+                val fileName = "page-${meta.id}." + if (isPng) "png" else "jpg"
+                withContext(Dispatchers.IO) {
+                    if (fileName != meta.fileName) {
+                        pages.savePageBytes(fileName, encoded)
+                        pages.deleteFile(meta.fileName)
+                    } else {
+                        pages.overwritePage(meta.fileName, encoded)
+                    }
+                }
+                meta.copy(fileName = fileName, png = isPng, quad = quad.normalized())
             } finally {
                 src.release()
             }
@@ -118,5 +138,22 @@ class ScanFlow(
     private fun maxPixels(color: ColorMode): Long = when (color) {
         ColorMode.BLACK_AND_WHITE -> 8_000_000L
         else -> 3_000_000L
+    }
+
+    companion object {
+        /** Quads below this frame share are treated as hallucinations. */
+        private const val MIN_QUAD_AREA_RATIO = 0.05
+
+        /** Shoelace polygon area of the quad in pixel space. */
+        private fun quadAreaPx(quad: Quad): Double {
+            val c = listOf(quad.topLeft, quad.topRight, quad.bottomRight, quad.bottomLeft)
+            var sum = 0.0
+            for (i in c.indices) {
+                val p = c[i]
+                val q = c[(i + 1) % c.size]
+                sum += p.x * q.y - q.x * p.y
+            }
+            return kotlin.math.abs(sum) / 2.0
+        }
     }
 }

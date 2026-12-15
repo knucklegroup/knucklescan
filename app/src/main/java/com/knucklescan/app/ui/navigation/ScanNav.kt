@@ -2,6 +2,9 @@ package com.knucklescan.app.ui.navigation
 
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -25,6 +28,7 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.knucklescan.app.camera.DocCamera
+import com.knucklescan.app.data.BatchStore
 import com.knucklescan.app.data.DocMeta
 import com.knucklescan.app.data.LibraryStore
 import com.knucklescan.app.data.PageStore
@@ -33,6 +37,7 @@ import com.knucklescan.app.data.toQuad
 import com.knucklescan.app.export.ExportRunner
 import com.knucklescan.app.ocr.TessOcr
 import com.knucklescan.app.scan.ScanFlow
+import com.knucklescan.app.scan.QuadStabilizer
 import com.knucklescan.app.scan.SegmentationService
 import com.knucklescan.app.ui.icons.Folder as FolderIcon
 import com.knucklescan.app.ui.icons.Pages as PagesIcon
@@ -40,6 +45,7 @@ import com.knucklescan.app.ui.icons.ScanCorners as ScanIcon
 import com.knucklescan.app.ui.screens.CropScreen
 import com.knucklescan.app.ui.screens.ExportScreen
 import com.knucklescan.app.ui.screens.LibraryScreen
+import com.knucklescan.app.ui.screens.PagePreviewScreen
 import com.knucklescan.app.ui.screens.PagesScreen
 import com.knucklescan.app.ui.screens.ScannerScreen
 import com.knucklescan.app.ui.screens.SettingsScreen
@@ -47,12 +53,15 @@ import com.knucklescan.app.ui.state.BatchState
 import com.knucklescan.app.ui.state.ExportOptions
 import com.knucklescan.app.ui.state.add
 import com.knucklescan.app.ui.state.clear
+import com.knucklescan.app.ui.state.describe
 import com.knucklescan.app.ui.state.remove
 import com.knucklescan.app.ui.state.update
 import com.knucklescan.scanner.ColorMode
 import com.knucklescan.scanner.ImageSize
 import com.knucklescan.scanner.Mode
+import com.knucklescan.scanner.Point
 import com.knucklescan.scanner.Quad
+import com.knucklescan.scanner.createQuad
 import com.knucklescan.scanner.detectDocumentQuad
 import com.knucklescan.scanner.scaledTo
 import kotlinx.coroutines.Dispatchers
@@ -60,6 +69,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import java.util.concurrent.Executors
+
+private fun fullFrameQuad(): Quad = createQuad(
+    listOf(Point(0.0, 0.0), Point(1.0, 0.0), Point(1.0, 1.0), Point(0.0, 1.0)),
+)
 
 // App navigation and capture orchestration: tabs (Scan, Pages, Library),
 // full-screen Crop/Export/Settings steps, live segmentation overlay,
@@ -80,6 +93,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
     val bgExecutor = remember { Executors.newSingleThreadExecutor() }
 
     val pageStore = remember { PageStore(context) }
+    val batchStore = remember { BatchStore(pageStore) }
     val libraryStore = remember { LibraryStore(context) }
     val settingsStore = remember { SettingsStore(context) }
     val segmenter = remember { SegmentationService(context) }
@@ -88,6 +102,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
     val exporter = remember { ExportRunner(context, pageStore, libraryStore, tessOcr) }
     val camera = remember { DocCamera(context) }
     val liveMutex = remember { Mutex() }
+    val stabilizer = remember { QuadStabilizer() }
 
     var tab by remember { mutableStateOf(Tab.Scan) }
     var batch by remember { mutableStateOf(BatchState()) }
@@ -95,15 +110,37 @@ fun ScanNav(modifier: Modifier = Modifier) {
     var liveQuad by remember { mutableStateOf<Quad?>(null) }
     var frameAspect by remember { mutableStateOf<Float?>(null) }
     var capturing by remember { mutableStateOf(false) }
+    var torchOn by remember { mutableStateOf(false) }
+    var guides by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
     var hasPermission by remember { mutableStateOf(false) }
     var croppingId by remember { mutableStateOf<Long?>(null) }
+    var cropBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var previewId by remember { mutableStateOf<Long?>(null) }
+    var previewBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var previewRefresh by remember { mutableStateOf(0) }
     var exporting by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var exportError by remember { mutableStateOf<String?>(null) }
     var exportOptions by remember { mutableStateOf(ExportOptions(ocrEnabled = settingsStore.ocrEnabled)) }
     var showSettings by remember { mutableStateOf(false) }
     var docs by remember { mutableStateOf(emptyList<DocMeta>()) }
+    var folders by remember { mutableStateOf(emptyList<com.knucklescan.app.data.FolderMeta>()) }
+    var libraryFolderId by remember { mutableStateOf<Long?>(null) }
+    var libraryQuery by remember { mutableStateOf("") }
+    var libraryFilter by remember { mutableStateOf(com.knucklescan.app.ui.state.DocFilter.ALL) }
+    var libraryGrid by remember { mutableStateOf(false) }
+
+    fun refreshLibrary() {
+        scope.launch(Dispatchers.IO) {
+            val freshDocs = libraryStore.list()
+            val freshFolders = libraryStore.listFolders()
+            withContext(Dispatchers.Main) {
+                docs = freshDocs
+                folders = freshFolders
+            }
+        }
+    }
 
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) {
@@ -113,48 +150,104 @@ fun ScanNav(modifier: Modifier = Modifier) {
             }
             tessOcr.ensureInit()
         }
+        batch = BatchState(pages = batchStore.load())
+    }
+
+    // Persist the batch on every change so pages survive process death.
+    LaunchedEffect(batch.pages) {
+        batchStore.save(batch.pages)
     }
 
     LaunchedEffect(tab) {
-        if (tab == Tab.Library) {
-            docs = withContext(Dispatchers.IO) { libraryStore.list() }
+        if (tab == Tab.Library) refreshLibrary()
+    }
+
+    // Source camera frame for the crop screen, decoded off the main thread.
+    // The stored quad is normalized to this frame, so handles line up.
+    LaunchedEffect(croppingId) {
+        cropBitmap?.recycle()
+        cropBitmap = null
+        val meta = batch.pages.firstOrNull { it.id == croppingId }
+        if (meta != null) {
+            cropBitmap = withContext(Dispatchers.IO) {
+                try {
+                    val bytes = pageStore.loadSourceBytes(meta.sourceName)
+                    android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                } catch (_: Exception) {
+                    null
+                }
+            }
         }
     }
 
-    // Live detection overlay while the Scan tab is visible.
+    // Processed page for the preview screen, reloaded after each adjust.
+    LaunchedEffect(previewId, previewRefresh) {
+        previewBitmap?.recycle()
+        previewBitmap = null
+        val meta = batch.pages.firstOrNull { it.id == previewId }
+        if (meta != null) {
+            previewBitmap = withContext(Dispatchers.IO) {
+                try {
+                    val bytes = pageStore.loadPageBytes(meta.fileName)
+                    android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                } catch (_: Exception) {
+                    null
+                }
+            }
+        }
+    }
+
+    // Live detection overlay while the Scan tab is visible. The stabilizer
+    // only lets a quad through after 3 steady frames, so flicker never draws.
     LaunchedEffect(hasPermission, tab) {
         liveQuad = null
+        stabilizer.reset()
         if (!hasPermission || tab != Tab.Scan) return@LaunchedEffect
-        camera.analyze(bgExecutor, 800L) { frame ->
-            frameAspect = frame.width.toFloat() / frame.height.toFloat()
+        camera.analyze(bgExecutor, 800L) { image ->
+            val proxyW = image.width
+            val proxyH = image.height
+            val rotation = image.imageInfo.rotationDegrees
+            // Overlay aspect in display orientation; detection below runs in sensor space.
+            frameAspect = if (rotation % 180 == 0) {
+                proxyW.toFloat() / proxyH.toFloat()
+            } else {
+                proxyH.toFloat() / proxyW.toFloat()
+            }
             scope.launch(Dispatchers.Default) {
                 if (!liveMutex.tryLock()) {
-                    frame.recycle()
+                    image.close()
                     return@launch
                 }
                 try {
+                    // CameraX conversion, sensor orientation; the quad is rotated
+                    // into display orientation afterwards, mirroring upstream.
+                    val bitmap = image.toBitmap()
                     val segmentation = try {
-                        segmenter.runSegmentation(frame)?.segmentation
+                        segmenter.runSegmentation(bitmap)?.segmentation
                     } catch (_: Exception) {
                         null
+                    } finally {
+                        bitmap.recycle()
                     }
                     val quad = try {
                         segmentation?.let { seg ->
-                            // Quad comes back in mask pixels: map to frame pixels, then normalize.
-                            detectDocumentQuad(seg, ImageSize(frame.width, frame.height), Mode.LIVE_ANALYSIS)
-                                ?.scaledTo(
-                                    seg.width.toDouble(), seg.height.toDouble(),
-                                    frame.width.toDouble(), frame.height.toDouble(),
-                                )
-                                ?.scaledTo(frame.width.toDouble(), frame.height.toDouble(), 1.0, 1.0)
+                            detectDocumentQuad(seg, ImageSize(proxyW, proxyH), Mode.LIVE_ANALYSIS)
+                                ?.rotate90(rotation / 90, ImageSize(seg.width, seg.height))
+                                ?.scaledTo(seg.width.toDouble(), seg.height.toDouble(), 1.0, 1.0)
                         }
                     } catch (_: Exception) {
                         null
                     }
-                    liveQuad = quad
+                    if (quad != null) {
+                        android.util.Log.i(
+                            "LiveDetect",
+                            "raw proxy=${proxyW}x${proxyH} rot=$rotation quad=$quad",
+                        )
+                    }
+                    liveQuad = stabilizer.update(quad)
                 } finally {
                     liveMutex.unlock()
-                    frame.recycle()
+                    image.close()
                 }
             }
         }
@@ -162,6 +255,32 @@ fun ScanNav(modifier: Modifier = Modifier) {
 
     DisposableEffect(lifecycleOwner) {
         onDispose { camera.clearAnalyzer() }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri == null || capturing) return@rememberLauncherForActivityResult
+        capturing = true
+        notice = null
+        scope.launch {
+            var bitmap: android.graphics.Bitmap? = null
+            try {
+                bitmap = withContext(Dispatchers.IO) { decodeImport(context, uri) }
+                if (bitmap == null) {
+                    notice = "Import failed: unreadable image"
+                } else {
+                    val meta = flow.processCapture(bitmap, mode, System.currentTimeMillis())
+                    batch = batch.add(meta)
+                    tab = Tab.Pages
+                }
+            } catch (e: Exception) {
+                notice = "Import failed: ${e.message}"
+            } finally {
+                bitmap?.recycle()
+                capturing = false
+            }
+        }
     }
 
     fun capture() {
@@ -198,10 +317,11 @@ fun ScanNav(modifier: Modifier = Modifier) {
             NavigationBar(containerColor = MaterialTheme.colorScheme.background) {
                 Tab.entries.forEach { entry ->
                     NavigationBarItem(
-                        selected = tab == entry && croppingId == null && !exporting && !showSettings,
+                        selected = tab == entry && croppingId == null && previewId == null && !exporting && !showSettings,
                         onClick = {
                             tab = entry
                             croppingId = null
+                            previewId = null
                             exporting = false
                             showSettings = false
                         },
@@ -221,6 +341,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
     ) { padding ->
         val screenModifier = Modifier.padding(padding)
         val cropping = batch.pages.firstOrNull { it.id == croppingId }
+        val previewing = batch.pages.firstOrNull { it.id == previewId }
         when {
             showSettings -> SettingsScreen(
                 defaultMode = mode,
@@ -253,7 +374,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
                             exporter.export(batch.pages, exportOptions)
                             batch = batch.clear()
                             exporting = false
-                            docs = withContext(Dispatchers.IO) { libraryStore.list() }
+                            refreshLibrary()
                             tab = Tab.Library
                         } catch (e: Exception) {
                             exportError = "Export failed: ${e.message}"
@@ -265,8 +386,9 @@ fun ScanNav(modifier: Modifier = Modifier) {
                 onCancel = { exporting = false },
                 modifier = screenModifier,
             )
-            cropping != null && cropping.toQuad() != null -> CropScreen(
-                initial = cropping.toQuad()!!,
+            cropping != null -> CropScreen(
+                image = cropBitmap,
+                initial = cropping.toQuad() ?: fullFrameQuad(),
                 onApply = { quad ->
                     val id = cropping.id
                     scope.launch {
@@ -275,6 +397,8 @@ fun ScanNav(modifier: Modifier = Modifier) {
                             val updated = flow.reprocess(cropping, quad)
                             batch = batch.update(id) { updated }
                             croppingId = null
+                            previewId = id
+                            previewRefresh++
                         } catch (e: Exception) {
                             notice = "Adjust failed: ${e.message}"
                         } finally {
@@ -290,18 +414,54 @@ fun ScanNav(modifier: Modifier = Modifier) {
                 },
                 modifier = screenModifier,
             )
+            previewing != null -> PagePreviewScreen(
+                image = previewBitmap,
+                title = "Page ${batch.pages.indexOf(previewing) + 1}",
+                meta = previewing.describe(),
+                onBack = { previewId = null },
+                onAdjust = {
+                    previewId = null
+                    croppingId = previewing.id
+                },
+                onDelete = {
+                    val meta = previewing
+                    scope.launch(Dispatchers.IO) { pageStore.delete(meta) }
+                    batch = batch.remove(meta.id)
+                    previewId = null
+                },
+                modifier = screenModifier,
+            )
             else -> when (tab) {
                 Tab.Scan -> ScannerScreen(
                     pageCount = batch.count,
                     mode = mode,
                     quad = liveQuad,
                     frameAspect = frameAspect,
+                    guides = guides,
+                    torchOn = torchOn,
                     capturing = capturing,
                     notice = notice,
                     hasPermission = hasPermission,
                     onPermissionChange = { hasPermission = it },
                     onModeChange = { mode = it },
                     onCapture = ::capture,
+                    onClose = { tab = Tab.Library },
+                    onNext = { tab = Tab.Pages },
+                    onFlip = {
+                        camera.flip()
+                        stabilizer.reset()
+                        liveQuad = null
+                    },
+                    onTorch = {
+                        torchOn = !torchOn
+                        camera.setTorch(torchOn)
+                    },
+                    onGuides = { guides = !guides },
+                    onImport = {
+                        importLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                        )
+                    },
                     cameraView = { viewModifier ->
                         AndroidView(
                             factory = { camera.newPreview() },
@@ -312,7 +472,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
                 )
                 Tab.Pages -> PagesScreen(
                     pages = batch.pages,
-                    onSelect = { croppingId = it },
+                    onSelect = { previewId = it },
                     onDelete = { id ->
                         batch.pages.firstOrNull { it.id == id }?.let { meta ->
                             scope.launch(Dispatchers.IO) { pageStore.delete(meta) }
@@ -324,6 +484,28 @@ fun ScanNav(modifier: Modifier = Modifier) {
                 )
                 Tab.Library -> LibraryScreen(
                     docs = docs,
+                    folders = folders,
+                    currentFolderId = libraryFolderId,
+                    query = libraryQuery,
+                    filter = libraryFilter,
+                    grid = libraryGrid,
+                    onQueryChange = { libraryQuery = it },
+                    onFilterChange = { libraryFilter = it },
+                    onToggleView = { libraryGrid = !libraryGrid },
+                    onOpenFolder = { libraryFolderId = it },
+                    onNewFolder = { name ->
+                        scope.launch(Dispatchers.IO) {
+                            libraryStore.addFolder(name)
+                            refreshLibrary()
+                        }
+                    },
+                    onDeleteFolder = { id ->
+                        scope.launch(Dispatchers.IO) {
+                            libraryStore.deleteFolder(id)
+                            refreshLibrary()
+                        }
+                        if (libraryFolderId == id) libraryFolderId = null
+                    },
                     onOpen = { doc ->
                         val intent = Intent(Intent.ACTION_VIEW).apply {
                             setDataAndType(
@@ -335,9 +517,24 @@ fun ScanNav(modifier: Modifier = Modifier) {
                         context.startActivity(Intent.createChooser(intent, doc.name))
                     },
                     onDelete = { id ->
-                        scope.launch(Dispatchers.IO) { libraryStore.remove(id) }
-                        docs = docs.filterNot { it.id == id }
+                        scope.launch(Dispatchers.IO) {
+                            libraryStore.remove(id)
+                            refreshLibrary()
+                        }
                     },
+                    onToggleFavorite = { id ->
+                        scope.launch(Dispatchers.IO) {
+                            libraryStore.toggleFavorite(id)
+                            refreshLibrary()
+                        }
+                    },
+                    onMove = { id, folderId ->
+                        scope.launch(Dispatchers.IO) {
+                            libraryStore.moveDoc(id, folderId)
+                            refreshLibrary()
+                        }
+                    },
+                    onNewScan = { tab = Tab.Scan },
                     onSettings = { showSettings = true },
                     modifier = screenModifier,
                 )
@@ -349,4 +546,25 @@ fun ScanNav(modifier: Modifier = Modifier) {
         if (hasPermission && tab == Tab.Scan) camera.bind(lifecycleOwner)
         onDispose { camera.unbind() }
     }
+}
+
+/** Gallery photo decoded within a memory-safe bound, or null. */
+private fun decodeImport(context: android.content.Context, uri: android.net.Uri): android.graphics.Bitmap? {
+    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+        ?: return null
+    var bitmap = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        ?: return null
+    val longest = maxOf(bitmap.width, bitmap.height)
+    if (longest > 4000) {
+        val scale = 4000f / longest
+        val scaled = android.graphics.Bitmap.createScaledBitmap(
+            bitmap,
+            (bitmap.width * scale).toInt(),
+            (bitmap.height * scale).toInt(),
+            true,
+        )
+        bitmap.recycle()
+        bitmap = scaled
+    }
+    return bitmap
 }

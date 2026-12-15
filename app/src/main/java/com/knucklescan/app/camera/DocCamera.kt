@@ -22,6 +22,9 @@ import java.util.concurrent.Executor
 class DocCamera(context: Context) {
     private val app = context.applicationContext
     private var bound = false
+    private var owner: LifecycleOwner? = null
+    var frontFacing = false
+        private set
     private val controller = LifecycleCameraController(app).apply {
         cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
         setEnabledUseCases(
@@ -35,6 +38,7 @@ class DocCamera(context: Context) {
     }
 
     fun bind(owner: LifecycleOwner) {
+        this.owner = owner
         if (!bound) {
             controller.bindToLifecycle(owner)
             bound = true
@@ -46,6 +50,27 @@ class DocCamera(context: Context) {
             controller.unbind()
             bound = false
         }
+    }
+
+    fun setTorch(on: Boolean) {
+        try {
+            controller.enableTorch(on)
+        } catch (_: Exception) {
+        }
+    }
+
+    /** Swaps front/back camera, rebinding if currently bound. */
+    fun flip() {
+        val wasBound = bound
+        val currentOwner = owner
+        if (wasBound) unbind()
+        frontFacing = !frontFacing
+        controller.cameraSelector = if (frontFacing) {
+            CameraSelector.DEFAULT_FRONT_CAMERA
+        } else {
+            CameraSelector.DEFAULT_BACK_CAMERA
+        }
+        if (wasBound && currentOwner != null) bind(currentOwner)
     }
 
     fun takePhoto(
@@ -73,8 +98,11 @@ class DocCamera(context: Context) {
         )
     }
 
-    /** Live frames, at most one every [throttleMs], converted off the analyzer thread. */
-    fun analyze(executor: Executor, throttleMs: Long, onFrame: (Bitmap) -> Unit) {
+    /**
+     * Live frames, at most one every [throttleMs]. The frame is handed over
+     * in sensor orientation and closed by the receiver.
+     */
+    fun analyze(executor: Executor, throttleMs: Long, onFrame: (ImageProxy) -> Unit) {
         var last = 0L
         controller.setImageAnalysisAnalyzer(
             executor,
@@ -83,12 +111,12 @@ class DocCamera(context: Context) {
                     val now = SystemClock.uptimeMillis()
                     if (now - last >= throttleMs) {
                         last = now
-                        onFrame(image.toRgbBitmap())
+                        onFrame(image)
+                        return@Analyzer
                     }
                 } catch (_: Exception) {
-                } finally {
-                    image.close()
                 }
+                image.close()
             },
         )
     }

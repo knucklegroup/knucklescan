@@ -1,33 +1,40 @@
 package com.knucklescan.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import com.knucklescan.app.ui.components.OutlineButton
-import com.knucklescan.app.ui.components.PrimaryButton
-import com.knucklescan.app.ui.components.SectionTitle
-import com.knucklescan.app.ui.components.SegmentedControl
+import com.knucklescan.app.ui.components.RowIconButton
+import com.knucklescan.app.ui.icons.Check
+import com.knucklescan.app.ui.icons.Close
+import com.knucklescan.app.ui.icons.FileText
+import com.knucklescan.app.ui.icons.Image
 import com.knucklescan.app.ui.state.ExportFormat
 import com.knucklescan.app.ui.state.ExportOptions
-import androidx.compose.ui.graphics.Color
 
-// Export: format, file name, and the OCR text layer. One primary action;
-// the result is written to the Library.
-
-private val Formats = listOf(ExportFormat.PDF, ExportFormat.JPEG)
+// Export sheet: format cards, filename, and options. The result lands in
+// Download/knucklescan and appears in the library.
 
 @Composable
 fun ExportScreen(
@@ -40,47 +47,120 @@ fun ExportScreen(
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        SectionTitle(if (saving) "Saving…" else "Export ($pageCount pages)")
-        if (error != null) {
+    Column(
+        modifier.fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 8.dp),
+        ) {
+            RowIconButton(Close, "Cancel export", onCancel)
             Text(
-                error,
-                style = MaterialTheme.typography.bodyMedium,
-                color = Color.Red,
-                modifier = Modifier.padding(horizontal = 16.dp),
+                if (saving) "Saving…" else "Export",
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.weight(1f).padding(start = 8.dp),
             )
+            RowIconButton(Check, "Save export", onSave)
         }
-        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            SegmentedControl(
-                options = Formats,
-                selected = options.format,
-                label = { if (it == ExportFormat.PDF) "PDF" else "JPEG" },
-                onSelect = { onChange(options.copy(format = it)) },
+        Column(
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Spacer(Modifier.height(4.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                FormatCard(
+                    title = "PDF",
+                    subtitle = if (options.ocrEnabled) "Searchable" else "Image only",
+                    icon = { Icon(FileText, contentDescription = null) },
+                    selected = options.format == ExportFormat.PDF,
+                    onClick = { onChange(options.copy(format = ExportFormat.PDF)) },
+                    modifier = Modifier.weight(1f),
+                )
+                FormatCard(
+                    title = "JPEG",
+                    subtitle = if (pageCount == 1) "Single image" else "One file per page",
+                    icon = { Icon(Image, contentDescription = null) },
+                    selected = options.format == ExportFormat.JPEG,
+                    onClick = { onChange(options.copy(format = ExportFormat.JPEG)) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Text(
+                if (options.format == ExportFormat.PDF) {
+                    "All $pageCount pages in one file, saved to Downloads."
+                } else {
+                    "Each of the $pageCount pages saved as its own file."
+                },
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            Text("File name", style = MaterialTheme.typography.labelMedium)
             OutlinedTextField(
                 value = options.fileName,
                 onValueChange = { onChange(options.copy(fileName = it)) },
-                label = { Text("File name") },
                 singleLine = true,
+                shape = MaterialTheme.shapes.medium,
                 modifier = Modifier.fillMaxWidth(),
             )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(
+            Text("Options", style = MaterialTheme.typography.labelMedium)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    "Searchable text (on-device OCR)",
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(12.dp))
+                Switch(
                     checked = options.ocrEnabled,
                     onCheckedChange = { onChange(options.copy(ocrEnabled = it)) },
-                    colors = CheckboxDefaults.colors(
-                        checkedColor = MaterialTheme.colorScheme.primary,
+                    colors = SwitchDefaults.colors(
+                        checkedTrackColor = MaterialTheme.colorScheme.primary,
+                        checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                        uncheckedTrackColor = MaterialTheme.colorScheme.outline,
+                        uncheckedThumbColor = MaterialTheme.colorScheme.surfaceVariant,
                     ),
                 )
-                Text("Searchable text (on-device OCR)", style = MaterialTheme.typography.bodyMedium)
             }
+            if (error != null) {
+                Text(error, style = MaterialTheme.typography.bodyMedium, color = Color.Red)
+            }
+            Spacer(Modifier.height(8.dp))
         }
-        Row(
-            Modifier.fillMaxWidth().padding(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
-        ) {
-            OutlineButton("Cancel", onCancel)
-            PrimaryButton("Save", onSave)
-        }
+    }
+}
+
+@Composable
+private fun FormatCard(
+    title: String,
+    subtitle: String,
+    icon: @Composable () -> Unit,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .border(
+                width = if (selected) 2.dp else 1.dp,
+                color = if (selected) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.outline,
+                shape = MaterialTheme.shapes.large,
+            )
+            .clickable(onClick = onClick)
+            .padding(16.dp),
+    ) {
+        Text(title, style = MaterialTheme.typography.titleMedium)
+        Text(
+            subtitle,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(24.dp))
+        icon()
     }
 }

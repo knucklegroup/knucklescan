@@ -46,6 +46,8 @@ fun PageMeta.describe(): String {
     } + " · $detected"
 }
 
+enum class DocFilter { ALL, FAVORITES, PDF, IMAGES }
+
 enum class ExportFormat { PDF, JPEG }
 
 data class ExportOptions(
