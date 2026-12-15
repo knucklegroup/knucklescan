@@ -618,6 +618,11 @@ private fun DocRow(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 shape = MaterialTheme.shapes.medium,
             )
+            .border(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outline,
+                shape = MaterialTheme.shapes.medium,
+            )
             .clickable(onClick = onOpen)
             .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
