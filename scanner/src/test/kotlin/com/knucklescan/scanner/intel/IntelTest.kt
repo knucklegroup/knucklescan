@@ -26,6 +26,17 @@ class IntelTest {
     }
 
     @Test
+    fun `classifier tells receipts invoices ids and photos apart`() {
+        assertThat(classifyDocument("ACME STORE TOTAL $3.75 01/12/2026", 0.7f)).isEqualTo(DocType.RECEIPT)
+        assertThat(classifyDocument("INVOICE #42 Bill to ACME Corp Net 30 days", 0.7f)).isEqualTo(DocType.INVOICE)
+        assertThat(classifyDocument("John Doe DL 1234567 123 Main Street Springfield IL 62701 DOB 01-02-1990", 1.586f)).isEqualTo(DocType.ID_CARD)
+        assertThat(classifyDocument("", 1.3f)).isEqualTo(DocType.PHOTO)
+        assertThat(classifyDocument("Dear hiring team Sincerely Jane", 0.7f)).isEqualTo(DocType.LETTER)
+        assertThat(DocType.RECEIPT.autoTag()).isEqualTo("receipt")
+        assertThat(DocType.PHOTO.autoTag()).isNull()
+    }
+
+    @Test
     fun `word diff flags changes`() {
         val changes = diffWords("pay three dollars", "pay five dollars now")
         assertThat(changes).containsExactly(

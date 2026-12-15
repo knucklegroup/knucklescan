@@ -12,6 +12,8 @@ import com.knucklescan.app.ocr.TessOcr
 import com.knucklescan.app.pdf.PdfExporter
 import com.knucklescan.app.pdf.PdfLock
 import com.knucklescan.app.pdf.PdfPage
+import com.knucklescan.scanner.intel.autoTag
+import com.knucklescan.scanner.intel.classifyDocument
 import com.knucklescan.app.ui.state.ExportFormat
 import com.knucklescan.app.ui.state.ExportOptions
 import kotlinx.coroutines.Dispatchers
@@ -92,7 +94,23 @@ class ExportRunner(
             val boxes = if (options.ocrEnabled) ocr.recognize(bitmap) else emptyList()
             PdfPage(bitmap, boxes)
         }
-        exportPdfPages(pages, options, fileName)
+        val text = if (options.ocrEnabled) {
+            pages.flatMap { it.boxes }.joinToString(" ") { it.text }
+        } else {
+            ""
+        }
+        val aspect = pages[0].bitmap.width.toFloat() / pages[0].bitmap.height.toFloat()
+        val exported = exportPdfPages(pages, options, fileName)
+        if (text.isNotBlank()) {
+            classifyDocument(text, aspect).autoTag()?.let { tag ->
+                withContext(Dispatchers.IO) {
+                    exported.forEach { library.addTags(it.id, listOf(tag)) }
+                }
+                exported.map { it.copy(tags = it.tags + tag) }
+            } ?: exported
+        } else {
+            exported
+        }
     }
 
     /**

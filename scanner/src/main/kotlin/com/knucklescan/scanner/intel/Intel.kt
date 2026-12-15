@@ -12,7 +12,7 @@ data class ReceiptInfo(
 /** True when the text looks like a receipt or invoice. */
 fun isReceiptLike(text: String): Boolean {
     val lower = text.lowercase()
-    val keywords = listOf("total", "amount due", "balance", "invoice", "receipt", "change", "cash", "visa", "mastercard")
+    val keywords = listOf("total", "amount due", "balance", "receipt", "change", "cash", "visa", "mastercard")
     if (keywords.any { it in lower }) return true
     return currencyAmounts(text).isNotEmpty() && dateLike(text) != null
 }
@@ -41,6 +41,34 @@ private fun currencyAmounts(text: String): List<String> =
 
 private fun dateLike(text: String): String? =
     DATE.find(text)?.groupValues?.getOrNull(1)
+
+/** Document kinds the on-device classifier tells apart. */
+enum class DocType { RECEIPT, INVOICE, ID_CARD, LETTER, NOTE, PHOTO, OTHER }
+
+/**
+ * Heuristic document classification over OCR text and page aspect ratio.
+ * Receipts/invoices come from money patterns and keywords, ID cards from
+ * their credit-card aspect, letters from salutations and A4-ish shape.
+ */
+fun classifyDocument(ocrText: String, aspectRatio: Float): DocType {
+    val lower = ocrText.lowercase()
+    val words = ocrText.split(Regex("\\s+")).count { it.isNotBlank() }
+    if (isReceiptLike(ocrText)) return DocType.RECEIPT
+    if ("invoice" in lower || "bill to" in lower || "amount due" in lower) return DocType.INVOICE
+    if (aspectRatio in 1.50f..1.66f && words in 10..120) return DocType.ID_CARD
+    if ("dear " in lower || "sincerely" in lower || "regards" in lower) return DocType.LETTER
+    if (words == 0) return DocType.PHOTO
+    if (words < 60) return DocType.NOTE
+    return DocType.OTHER
+}
+
+/** Tag applied automatically for a classified type, or null to skip. */
+fun DocType.autoTag(): String? = when (this) {
+    DocType.RECEIPT -> "receipt"
+    DocType.INVOICE -> "invoice"
+    DocType.ID_CARD -> "id"
+    else -> null
+}
 
 /**
  * Suggests a file name from OCR text: first letter-bearing line, cleaned,
