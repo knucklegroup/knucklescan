@@ -7,7 +7,7 @@
 <p align="center">
   <strong>A private, on-device document scanner for Android.</strong><br />
   Your documents never leave your phone.<br />
-  Free software. No accounts. No cloud.
+  Free software. No accounts. Cloud only if you bring your own.
 </p>
 
 <p align="center">
