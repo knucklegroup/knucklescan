@@ -21,7 +21,9 @@ class OcrLanguageStore(context: Context) {
 
     /** Downloads one language file; false when the network or write fails. */
     suspend fun download(lang: String): Boolean = withContext(Dispatchers.IO) {
-        if (lang == "eng" || lang !in SUPPORTED) return@withContext lang == "eng"
+        if (lang == "eng" || SUPPORTED.none { (code, _) -> code == lang }) {
+            return@withContext lang == "eng"
+        }
         try {
             val target = File(tessDir, "$lang.traineddata")
             if (target.exists()) return@withContext true
