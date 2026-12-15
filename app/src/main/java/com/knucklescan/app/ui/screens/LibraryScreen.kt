@@ -614,6 +614,10 @@ private fun DocRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .background(
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                shape = MaterialTheme.shapes.medium,
+            )
             .clickable(onClick = onOpen)
             .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
