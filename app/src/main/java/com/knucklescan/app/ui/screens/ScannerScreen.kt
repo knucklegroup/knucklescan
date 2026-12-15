@@ -80,6 +80,7 @@ fun ScannerScreen(
     onGuides: () -> Unit,
     onImport: () -> Unit,
     cameraView: @Composable (Modifier) -> Unit,
+    targetFolderName: String? = null,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -135,6 +136,14 @@ fun ScannerScreen(
             color = Color.White,
             modifier = Modifier.align(Alignment.TopCenter).padding(top = 64.dp),
         )
+        if (targetFolderName != null) {
+            Text(
+                text = "Saving this in $targetFolderName",
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White.copy(alpha = 0.8f),
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 86.dp),
+            )
+        }
         if (!hasPermission) {
             Text(
                 text = "Camera access is needed to scan.",

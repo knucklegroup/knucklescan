@@ -1264,6 +1264,9 @@ fun ScanNav(modifier: Modifier = Modifier) {
                         camera.setTorch(torchOn)
                     },
                     onGuides = { guides = !guides },
+                    targetFolderName = pendingFolderId?.let { id ->
+                        folders.firstOrNull { it.id == id }?.name
+                    },
                     onImport = {
                         importLauncher.launch(
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
