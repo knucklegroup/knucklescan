@@ -46,7 +46,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 import com.knucklescan.app.data.DocMeta
 import com.knucklescan.app.data.FolderMeta
 import com.knucklescan.app.ui.components.ContentRow
@@ -747,7 +749,7 @@ private fun LazyGridScope.DocsSection(
     }
 }
 
-/** Right-to-left swipe reveals red and deletes; shared by grid cards and list rows. */
+/** Right-to-left swipe tints the card itself red and deletes; shared by grid and list. */
 @Composable
 private fun SwipeToDeleteDoc(
     onDelete: () -> Unit,
@@ -763,21 +765,28 @@ private fun SwipeToDeleteDoc(
             }
         },
     )
+    val density = LocalDensity.current
+    val redAlpha = if (dismissState.dismissDirection != SwipeToDismissBoxValue.Settled) {
+        val fullSwipe = with(density) { 240.dp.toPx() }
+        (abs(dismissState.requireOffset()) / fullSwipe).coerceIn(0.15f, 0.6f)
+    } else {
+        0f
+    }
     SwipeToDismissBox(
         state = dismissState,
         enableDismissFromStartToEnd = false,
-        backgroundContent = {
-            if (dismissState.dismissDirection != SwipeToDismissBoxValue.Settled) {
+        backgroundContent = {},
+    ) {
+        Box {
+            content()
+            if (redAlpha > 0f) {
                 Box(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color(0xFFC62828)),
-                ) {
-                }
+                        .matchParentSize()
+                        .background(Color(0xFFC62828).copy(alpha = redAlpha)),
+                )
             }
-        },
-    ) {
-        content()
+        }
     }
 }
 
