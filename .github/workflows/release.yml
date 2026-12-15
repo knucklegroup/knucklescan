@@ -67,7 +67,7 @@ Private, on-device document scanner for Android.
 - OCR, annotations, and semantic search
 - Self-hosted WebDAV and S3 backup
 
-Everything runs on the device. See planning/ROADMAP.md for the full phase list.
+Everything runs on the device. Cloud backup stays off until you point the app at your own server. See planning/ROADMAP.md for the full phase list.
 
 ## Which APK fits my phone?
 
