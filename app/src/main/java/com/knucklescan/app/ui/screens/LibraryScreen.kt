@@ -25,7 +25,11 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.Divider
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.rememberDatePickerState
 import com.knucklescan.app.ui.components.KnuckleDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -69,6 +73,7 @@ import com.knucklescan.app.ui.icons.Merge
 import com.knucklescan.app.ui.icons.Next
 import com.knucklescan.app.ui.icons.Split
 import com.knucklescan.app.ui.icons.Plus
+import com.knucklescan.app.ui.icons.Close
 import com.knucklescan.app.ui.icons.Search
 import com.knucklescan.app.ui.icons.Star
 import com.knucklescan.app.ocr.TranslationService
@@ -77,20 +82,95 @@ import com.knucklescan.app.ui.state.SyncStatus
 import com.knucklescan.app.ui.icons.Summary
 import com.knucklescan.app.ui.icons.Translate
 import com.knucklescan.app.ui.icons.Upload
+import com.knucklescan.app.ui.state.DatePreset
 import com.knucklescan.app.ui.state.DocFilter
+import com.knucklescan.app.ui.state.SearchScope
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
 // Documents hub: search, type filters, folders, favorites, and a list/grid
 // switch over exported documents. Offline and monochrome throughout.
 
-/** Matches file names, tags, and the OCR text captured at export. */
-private fun matchesQuery(doc: DocMeta, query: String): Boolean {
-    if (doc.name.contains(query, ignoreCase = true)) return true
-    if (doc.tags.any { it.contains(query, ignoreCase = true) }) return true
-    return doc.ocrText.contains(query, ignoreCase = true)
+/** Matches the query against whichever fields the search scope selects. */
+private fun matchesQuery(doc: DocMeta, query: String, scope: SearchScope): Boolean {
+    val q = query.trim()
+    if (q.isEmpty()) return true
+    if (scope == SearchScope.ALL || scope == SearchScope.NAME) {
+        if (doc.name.contains(q, ignoreCase = true)) return true
+    }
+    if (scope == SearchScope.ALL || scope == SearchScope.TAGS) {
+        if (doc.tags.any { it.contains(q, ignoreCase = true) }) return true
+    }
+    if (scope == SearchScope.ALL || scope == SearchScope.TEXT) {
+        if (doc.ocrText.contains(q, ignoreCase = true)) return true
+    }
+    return false
 }
+
+private fun startOfDay(ms: Long): Long {
+    val cal = Calendar.getInstance()
+    cal.timeInMillis = ms
+    cal.set(Calendar.HOUR_OF_DAY, 0)
+    cal.set(Calendar.MINUTE, 0)
+    cal.set(Calendar.SECOND, 0)
+    cal.set(Calendar.MILLISECOND, 0)
+    return cal.timeInMillis
+}
+
+private const val DAY_MS = 24 * 60 * 60 * 1000L
+
+/** True when the document's date falls inside the selected preset or custom range. */
+private fun matchesDate(
+    doc: DocMeta,
+    preset: DatePreset,
+    fromMs: Long?,
+    toMs: Long?,
+    now: Long = System.currentTimeMillis(),
+): Boolean {
+    if (preset == DatePreset.ANY) return true
+    if (preset == DatePreset.CUSTOM) {
+        if (fromMs != null && doc.updatedMs < startOfDay(fromMs)) return false
+        if (toMs != null && doc.updatedMs > startOfDay(toMs) + DAY_MS - 1) return false
+        return true
+    }
+    val cal = Calendar.getInstance()
+    cal.timeInMillis = startOfDay(now)
+    when (preset) {
+        DatePreset.TODAY -> Unit
+        DatePreset.LAST_7_DAYS -> cal.add(Calendar.DAY_OF_YEAR, -6)
+        DatePreset.LAST_30_DAYS -> cal.add(Calendar.DAY_OF_YEAR, -29)
+        DatePreset.LAST_3_MONTHS -> cal.add(Calendar.MONTH, -3)
+        else -> return true
+    }
+    return doc.updatedMs >= cal.timeInMillis
+}
+
+private fun datePresetLabel(preset: DatePreset): String = when (preset) {
+    DatePreset.ANY -> "Any time"
+    DatePreset.TODAY -> "Today"
+    DatePreset.LAST_7_DAYS -> "Last 7 days"
+    DatePreset.LAST_30_DAYS -> "Last 30 days"
+    DatePreset.LAST_3_MONTHS -> "Last 3 months"
+    DatePreset.CUSTOM -> "Custom"
+}
+
+private fun searchScopeLabel(scope: SearchScope): String = when (scope) {
+    SearchScope.ALL -> "Everywhere"
+    SearchScope.NAME -> "Name"
+    SearchScope.TAGS -> "Tags"
+    SearchScope.TEXT -> "Text"
+}
+
+private fun dateChipLabel(preset: DatePreset, fromMs: Long?, toMs: Long?): String {
+    if (preset != DatePreset.CUSTOM) return datePresetLabel(preset)
+    if (fromMs == null && toMs == null) return "Custom"
+    return "${formatDay(fromMs)} – ${formatDay(toMs)}"
+}
+
+private fun formatDay(ms: Long?): String =
+    if (ms == null) "Pick" else SimpleDateFormat("d MMM yyyy", Locale.getDefault()).format(Date(ms))
 
 private fun tagLine(doc: DocMeta): String =
     if (doc.tags.isEmpty()) {
@@ -118,6 +198,13 @@ fun LibraryScreen(
     grid: Boolean,
     onQueryChange: (String) -> Unit,
     onFilterChange: (DocFilter) -> Unit,
+    searchScope: SearchScope = SearchScope.ALL,
+    onSearchScopeChange: (SearchScope) -> Unit = {},
+    datePreset: DatePreset = DatePreset.ANY,
+    onDatePresetChange: (DatePreset) -> Unit = {},
+    dateFromMs: Long? = null,
+    dateToMs: Long? = null,
+    onDateRangeChange: (Long?, Long?) -> Unit = { _, _ -> },
     onToggleView: () -> Unit,
     onOpenFolder: (Long?) -> Unit,
     onNewFolder: (String) -> Unit,
@@ -152,11 +239,13 @@ fun LibraryScreen(
     var splitDocId by remember { mutableStateOf<Long?>(null) }
     var compareSource by remember { mutableStateOf<Long?>(null) }
     var translateDocId by remember { mutableStateOf<Long?>(null) }
+    var showDateDialog by remember { mutableStateOf(false) }
 
     val folderName = folders.firstOrNull { it.id == currentFolderId }?.name
     val visibleDocs = docs.filter { doc ->
         (currentFolderId == null || doc.folderId == currentFolderId) &&
-            (query.isBlank() || matchesQuery(doc, query)) &&
+            matchesQuery(doc, query, searchScope) &&
+            matchesDate(doc, datePreset, dateFromMs, dateToMs) &&
             when (filter) {
                 DocFilter.ALL -> true
                 DocFilter.FAVORITES -> doc.favorite
@@ -226,10 +315,31 @@ fun LibraryScreen(
                 onValueChange = onQueryChange,
                 placeholder = { Text("Search name, tag, or text") },
                 leadingIcon = { Icon(Search, contentDescription = null) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        RowIconButton(Close, "Clear search", { onQueryChange("") })
+                    }
+                },
                 singleLine = true,
                 shape = MaterialTheme.shapes.medium,
                 modifier = Modifier.fillMaxWidth(),
             )
+        }
+        if (query.isNotBlank()) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                ) {
+                    SearchScope.entries.forEach { entry ->
+                        FilterChip(
+                            label = searchScopeLabel(entry),
+                            selected = searchScope == entry,
+                            onClick = { onSearchScopeChange(entry) },
+                        )
+                    }
+                }
+            }
         }
         item(span = { GridItemSpan(maxLineSpan) }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -244,6 +354,11 @@ fun LibraryScreen(
                             onClick = { onFilterChange(entry) },
                         )
                     }
+                    FilterChip(
+                        label = dateChipLabel(datePreset, dateFromMs, dateToMs),
+                        selected = datePreset != DatePreset.ANY,
+                        onClick = { showDateDialog = true },
+                    )
                 }
                 Spacer(Modifier.width(8.dp))
                 RowIconButton(if (grid) List else Grid, "Toggle view", onToggleView)
@@ -361,6 +476,20 @@ fun LibraryScreen(
                 }
             }
         }
+    }
+
+    if (showDateDialog) {
+        DateFilterDialog(
+            preset = datePreset,
+            fromMs = dateFromMs,
+            toMs = dateToMs,
+            onDismiss = { showDateDialog = false },
+            onApply = { nextPreset, nextFrom, nextTo ->
+                onDatePresetChange(nextPreset)
+                onDateRangeChange(nextFrom, nextTo)
+                showDateDialog = false
+            },
+        )
     }
 
     if (showNewFolder) {
@@ -529,6 +658,83 @@ private fun FilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
     )
+}
+
+/** Date presets plus an explicit from/to range, applied on confirm. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DateFilterDialog(
+    preset: DatePreset,
+    fromMs: Long?,
+    toMs: Long?,
+    onDismiss: () -> Unit,
+    onApply: (DatePreset, Long?, Long?) -> Unit,
+) {
+    var tempPreset by remember(preset) { mutableStateOf(preset) }
+    var tempFrom by remember(fromMs) { mutableStateOf(fromMs) }
+    var tempTo by remember(toMs) { mutableStateOf(toMs) }
+    var pickingFrom by remember { mutableStateOf<Boolean?>(null) }
+
+    KnuckleDialog(
+        onDismiss = onDismiss,
+        title = "Filter by date",
+        confirmText = "Apply",
+        onConfirm = { onApply(tempPreset, tempFrom, tempTo) },
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            DatePreset.entries.forEach { entry ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().clickable { tempPreset = entry },
+                ) {
+                    RadioButton(
+                        selected = tempPreset == entry,
+                        onClick = { tempPreset = entry },
+                    )
+                    Text(datePresetLabel(entry), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                TextButton(onClick = { pickingFrom = true }) {
+                    Text("From: ${formatDay(tempFrom)}")
+                }
+                TextButton(onClick = { pickingFrom = false }) {
+                    Text("To: ${formatDay(tempTo)}")
+                }
+            }
+        }
+    }
+
+    if (pickingFrom != null) {
+        val from = pickingFrom == true
+        val pickerState = rememberDatePickerState(
+            initialSelectedDateMillis = (if (from) tempFrom else tempTo)
+                ?: System.currentTimeMillis(),
+        )
+        DatePickerDialog(
+            onDismissRequest = { pickingFrom = null },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val picked = pickerState.selectedDateMillis
+                        if (picked != null) {
+                            if (from) tempFrom = picked else tempTo = picked
+                            tempPreset = DatePreset.CUSTOM
+                        }
+                        pickingFrom = null
+                    },
+                ) { Text("OK") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pickingFrom = null }) { Text("Cancel") }
+            },
+        ) {
+            DatePicker(state = pickerState)
+        }
+    }
 }
 
 @Composable

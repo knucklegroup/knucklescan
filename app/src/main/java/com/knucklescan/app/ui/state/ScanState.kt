@@ -59,6 +59,12 @@ fun PageMeta.describe(): String {
 
 enum class DocFilter { ALL, FAVORITES, PDF, IMAGES }
 
+/** Which fields the library search box looks through. */
+enum class SearchScope { ALL, NAME, TAGS, TEXT }
+
+/** Preset windows for the library date filter; CUSTOM carries an explicit range. */
+enum class DatePreset { ANY, TODAY, LAST_7_DAYS, LAST_30_DAYS, LAST_3_MONTHS, CUSTOM }
+
 /** Remote backup state: badge text and cloud tint. */
 enum class SyncStatus { SYNCED, NOT_CONNECTED, UNSYNCED }
 

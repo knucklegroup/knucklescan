@@ -221,6 +221,10 @@ fun ScanNav(modifier: Modifier = Modifier) {
     var langError by remember { mutableStateOf<String?>(null) }
     var libraryQuery by remember { mutableStateOf("") }
     var libraryFilter by remember { mutableStateOf(com.knucklescan.app.ui.state.DocFilter.ALL) }
+    var librarySearchScope by remember { mutableStateOf(com.knucklescan.app.ui.state.SearchScope.ALL) }
+    var libraryDatePreset by remember { mutableStateOf(com.knucklescan.app.ui.state.DatePreset.ANY) }
+    var libraryDateFrom by remember { mutableStateOf<Long?>(null) }
+    var libraryDateTo by remember { mutableStateOf<Long?>(null) }
     var libraryGrid by remember { mutableStateOf(settingsStore.libraryGrid) }
     var autoArmed by remember { mutableStateOf(true) }
     var trash by remember { mutableStateOf<DocMeta?>(null) }
@@ -1323,6 +1327,16 @@ fun ScanNav(modifier: Modifier = Modifier) {
                     grid = libraryGrid,
                     onQueryChange = { libraryQuery = it },
                     onFilterChange = { libraryFilter = it },
+                    searchScope = librarySearchScope,
+                    onSearchScopeChange = { librarySearchScope = it },
+                    datePreset = libraryDatePreset,
+                    onDatePresetChange = { libraryDatePreset = it },
+                    dateFromMs = libraryDateFrom,
+                    dateToMs = libraryDateTo,
+                    onDateRangeChange = { from, to ->
+                        libraryDateFrom = from
+                        libraryDateTo = to
+                    },
                     onToggleView = {
                         libraryGrid = !libraryGrid
                         settingsStore.libraryGrid = libraryGrid
