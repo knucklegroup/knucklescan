@@ -50,6 +50,23 @@ Stage order for one capture:
   [app/README.md](app/README.md).
 - `THIRD_PARTY_NOTICES.md` — FairScan/model/Tabler provenance and licenses.
 
+## SDK
+
+`scanner/` publishes as `com.knucklescan:scanner:0.1.0` (`:scanner:publishToMavenLocal`).
+Pure JVM, no Android APIs; the only native dependency is OpenCV (org.openpnp).
+
+```kotlin
+// Mask in (float probmap, width, height), document quad out.
+detectDocumentQuad(mask, ImageSize(w, h), Mode.CAPTURE)
+// Warp + enhance one page.
+extractDocument(mat, quad, rotation, ColorMode.BLACK_AND_WHITE, maxPixels = 2500)
+// Heuristics over OCR text: receipts, names, word diffs, page types.
+parseReceipt(ocrText); suggestName(ocrText, "20261215")
+diffWords(before, after); classifyDocument(ocrText, aspect)
+// OCR box mapping for PDF text layers.
+OcrCoordinateConverter(imageWidth, imageHeight, pageWidthPt, pageHeightPt)
+```
+
 ## Build and test
 
 Requires JDK 17+ and the Gradle wrapper:
