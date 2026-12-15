@@ -853,7 +853,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
                         batch = batch.add(meta)
                         // Keep scanning like a batch scanner: stay on the
                         // viewfinder and let the count badge track progress.
-                        notice = "Page ${batch.count} saved — keep scanning"
+                        notice = "Page ${batch.count} saved"
                     } catch (e: Exception) {
                         notice = "Capture failed: ${e.message}"
                     } finally {
@@ -1350,4 +1350,21 @@ private fun decodeImport(context: android.content.Context, uri: android.net.Uri)
     var settingsQuality by remember { mutableStateOf(settingsStore.jpegQuality) }
     var trash by remember { mutableStateOf<DocMeta?>(null) }
     var trashSecs by remember { mutableStateOf(10) }
+
+/** Idle time before a status notice clears itself instead of going stale. */
+private const val NOTICE_MS = 3000L
+
+
+    // Notices expire on their own so the status line never shows a stale
+    // save count or an old error. A fresh notice restarts the wait.
+    LaunchedEffect(notice) {
+        val shown = notice ?: return@LaunchedEffect
+        delay(NOTICE_MS)
+        if (notice == shown) notice = null
+    }
+    LaunchedEffect(previewNotice) {
+        val shown = previewNotice ?: return@LaunchedEffect
+        delay(NOTICE_MS)
+        if (previewNotice == shown) previewNotice = null
+    }
 
