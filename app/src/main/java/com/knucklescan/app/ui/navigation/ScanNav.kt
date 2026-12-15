@@ -63,6 +63,7 @@ import com.knucklescan.app.ui.screens.RemoteScreen
 import com.knucklescan.app.ui.screens.RulesScreen
 import com.knucklescan.scanner.intel.diffWords
 import com.knucklescan.scanner.intel.suggestName
+import com.knucklescan.scanner.intel.summarize
 import com.knucklescan.app.ui.screens.PagesScreen
 import com.knucklescan.app.ui.screens.ScannerScreen
 import com.knucklescan.app.ui.screens.SettingsScreen
@@ -175,6 +176,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
     var translationText by remember { mutableStateOf<String?>(null) }
     var translationError by remember { mutableStateOf<String?>(null) }
     var translationBusy by remember { mutableStateOf(false) }
+    var summaryDoc by remember { mutableStateOf<Pair<String, List<String>>?>(null) }
     var ocrLangs by remember { mutableStateOf(settingsStore.ocrLangs) }
     var downloadingLang by remember { mutableStateOf<String?>(null) }
     var langError by remember { mutableStateOf<String?>(null) }
@@ -696,7 +698,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
     // Full-screen steps own the display: no tab bar over crop, preview,
     // export, or settings.
     val fullscreen = croppingId != null || previewId != null || exporting || showSettings || showRules ||
-        diffIds != null || translationDoc != null || showRemote
+        diffIds != null || translationDoc != null || showRemote || summaryDoc != null
     Scaffold(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.background,
@@ -732,6 +734,15 @@ fun ScanNav(modifier: Modifier = Modifier) {
         val cropping = batch.pages.firstOrNull { it.id == croppingId }
         val previewing = batch.pages.firstOrNull { it.id == previewId }
         when {
+            summaryDoc != null -> TranslationScreen(
+                title = summaryDoc?.first ?: "Summary",
+                subtitle = "Extractive summary · top sentences",
+                translated = summaryDoc?.second?.joinToString("\n\n") { "• $it" },
+                error = null,
+                busy = false,
+                onBack = { summaryDoc = null },
+                modifier = screenModifier,
+            )
             showRemote -> RemoteScreen(
                 config = remote,
                 busy = remoteBusy,
@@ -1052,6 +1063,11 @@ fun ScanNav(modifier: Modifier = Modifier) {
                     onCompare = { a, b -> diffIds = a to b },
                     onTranslate = { id, source, target -> translateDoc(id, source, target) },
                     onSendRemote = { sendRemote(it) },
+                    onSummarize = { id ->
+                        docs.firstOrNull { it.id == id }?.let { doc ->
+                            summaryDoc = doc.name to summarize(doc.ocrText)
+                        }
+                    },
                     notice = libraryNotice,
                     onNewScan = { tab = Tab.Scan },
                     onRules = { showRules = true },

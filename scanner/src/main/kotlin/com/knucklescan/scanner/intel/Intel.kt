@@ -62,6 +62,33 @@ fun classifyDocument(ocrText: String, aspectRatio: Float): DocType {
     return DocType.OTHER
 }
 
+/**
+ * Extractive summary: scores sentences by word frequency (minus stopwords)
+ * and returns the top ones in reading order. No model needed.
+ */
+fun summarize(text: String, maxSentences: Int = 5): List<String> {
+    val sentences = text.split(Regex("(?<=[.!?])\\s+")).map { it.trim() }.filter { it.length > 20 }
+    if (sentences.size <= maxSentences) return sentences
+    val freq = mutableMapOf<String, Int>()
+    for (s in sentences) {
+        for (w in s.lowercase().split(Regex("[^a-z]+")).filter { it.length > 3 && it !in STOPWORDS }) {
+            freq[w] = (freq[w] ?: 0) + 1
+        }
+    }
+    if (freq.isEmpty()) return sentences.take(maxSentences)
+    return sentences.mapIndexed { i, s ->
+        val words = s.lowercase().split(Regex("[^a-z]+")).filter { it.length > 3 && it !in STOPWORDS }
+        val score = if (words.isEmpty()) 0.0 else words.sumOf { (freq[it] ?: 0).toDouble() } / words.size
+        Triple(i, s, score)
+    }.sortedByDescending { it.third }.take(maxSentences).sortedBy { it.first }.map { it.second }
+}
+
+private val STOPWORDS = setOf(
+    "that", "this", "with", "from", "have", "will", "would", "there", "their",
+    "which", "were", "been", "about", "into", "your", "they", "them", "then",
+    "than", "also", "more", "most", "such", "only", "over", "under", "while",
+)
+
 /** Tag applied automatically for a classified type, or null to skip. */
 fun DocType.autoTag(): String? = when (this) {
     DocType.RECEIPT -> "receipt"

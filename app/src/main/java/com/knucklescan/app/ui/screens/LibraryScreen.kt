@@ -57,6 +57,7 @@ import com.knucklescan.app.ui.icons.Search
 import com.knucklescan.app.ui.icons.Star
 import com.knucklescan.app.ocr.TranslationService
 import com.knucklescan.app.ui.icons.Tag
+import com.knucklescan.app.ui.icons.Summary
 import com.knucklescan.app.ui.icons.Translate
 import com.knucklescan.app.ui.icons.Upload
 import com.knucklescan.app.ui.state.DocFilter
@@ -108,6 +109,7 @@ fun LibraryScreen(
     onCompare: (Long, Long) -> Unit,
     onTranslate: (Long, String, String) -> Unit,
     onSendRemote: (Long) -> Unit,
+    onSummarize: (Long) -> Unit,
     notice: String?,
     onNewScan: () -> Unit,
     onRules: () -> Unit,
@@ -242,6 +244,7 @@ fun LibraryScreen(
                         onCompare = if (doc.ocrText.isNotBlank()) ({ compareSource = doc.id }) else null,
                         onTranslate = if (doc.ocrText.isNotBlank()) ({ translateDocId = doc.id }) else null,
                         onSendRemote = { onSendRemote(doc.id) },
+                        onSummarize = if (doc.ocrText.isNotBlank()) ({ onSummarize(doc.id) }) else null,
                     )
                 }
             }
@@ -261,6 +264,7 @@ fun LibraryScreen(
                             if (doc.ocrText.isNotBlank()) {
                                 RowIconButton(Compare, "Compare with another", { compareSource = doc.id })
                                 RowIconButton(Translate, "Translate text", { translateDocId = doc.id })
+                                RowIconButton(Summary, "Summarize text", { onSummarize(doc.id) })
                             }
                             RowIconButton(Upload, "Send to remote backup", { onSendRemote(doc.id) })
                             RowIconButton(Next, "Open document", { onOpen(doc) })
@@ -464,6 +468,7 @@ private fun DocCard(
     onCompare: (() -> Unit)?,
     onTranslate: (() -> Unit)?,
     onSendRemote: () -> Unit,
+    onSummarize: (() -> Unit)?,
 ) {
     Column(
         modifier = Modifier
@@ -493,6 +498,9 @@ private fun DocCard(
             }
             if (onTranslate != null) {
                 RowIconButton(Translate, "Translate text", onTranslate)
+            }
+            if (onSummarize != null) {
+                RowIconButton(Summary, "Summarize text", onSummarize)
             }
             RowIconButton(Upload, "Send to remote backup", onSendRemote)
             RowIconButton(Folder, "Move to folder", onMove)

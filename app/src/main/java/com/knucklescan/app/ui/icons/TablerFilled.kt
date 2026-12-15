@@ -260,6 +260,15 @@ val Merge: ImageVector by lazy {
     }
 }
 
+/** Three text lines: summary. */
+val Summary: ImageVector by lazy {
+    filledIcon("Summary") {
+        rect(4f, 5f, 20f, 7f)
+        rect(4f, 10f, 15f, 12f)
+        rect(4f, 15f, 20f, 17f)
+    }
+}
+
 /** Bar into an arrow head: translate/convert. */
 val Translate: ImageVector by lazy {
     filledIcon("Translate") {

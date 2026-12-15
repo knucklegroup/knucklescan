@@ -37,6 +37,20 @@ class IntelTest {
     }
 
     @Test
+    fun `summary keeps top sentences in order`() {
+        val text = "The quarterly revenue report shows strong growth in all regions. " +
+            "Revenue grew forty percent year over year. " +
+            "The office plants need watering every Tuesday morning. " +
+            "Revenue growth was led by the enterprise segment this quarter. " +
+            "The team celebrated the revenue milestone with cake on Friday. " +
+            "Parking validation is available at the front desk daily."
+        val summary = summarize(text, 2)
+        assertThat(summary).hasSize(2)
+        assertThat(summary[0]).contains("forty percent")
+        assertThat(summary[1]).contains("enterprise segment")
+    }
+
+    @Test
     fun `word diff flags changes`() {
         val changes = diffWords("pay three dollars", "pay five dollars now")
         assertThat(changes).containsExactly(
