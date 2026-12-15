@@ -17,33 +17,48 @@ import java.io.File
 class TessOcr(private val context: Context) {
     private val lock = Any()
     private var api: TessBaseAPI? = null
-    private var ready = false
+    private var readyLangs: List<String>? = null
 
-    /** Copies tessdata and initializes. Safe to call repeatedly; returns readiness. */
-    suspend fun ensureInit(): Boolean = withContext(Dispatchers.IO) {
-        synchronized(lock) {
-            if (ready) return@withContext true
-            try {
-                val tessDir = File(context.filesDir, "tessdata").apply { mkdirs() }
-                val trained = File(tessDir, "eng.traineddata")
-                if (!trained.exists()) {
-                    context.assets.open("tessdata/eng.traineddata").use { input ->
-                        trained.outputStream().use { output -> input.copyTo(output) }
+    /**
+     * Copies the bundled English data and initializes for [langs], e.g.
+     * ["eng", "hin"]. Extra languages must already be downloaded into
+     * filesDir/tessdata. Re-initializes when the set changes.
+     */
+    suspend fun ensureInit(langs: List<String> = listOf("eng")): Boolean =
+        withContext(Dispatchers.IO) {
+            val wanted = (langs.ifEmpty { listOf("eng") } + "eng").distinct().sorted()
+            synchronized(lock) {
+                if (readyLangs == wanted) return@withContext true
+                try {
+                    val tessDir = File(context.filesDir, "tessdata").apply { mkdirs() }
+                    val trained = File(tessDir, "eng.traineddata")
+                    if (!trained.exists()) {
+                        context.assets.open("tessdata/eng.traineddata").use { input ->
+                            trained.outputStream().use { output -> input.copyTo(output) }
+                        }
                     }
+                    for (lang in wanted) {
+                        if (!File(tessDir, "$lang.traineddata").exists()) {
+                            return@withContext false
+                        }
+                    }
+                    val fresh = TessBaseAPI()
+                    if (!fresh.init(context.filesDir.absolutePath, wanted.joinToString("+"))) {
+                        fresh.recycle()
+                        return@withContext false
+                    }
+                    try {
+                        api?.recycle()
+                    } catch (_: Exception) {
+                    }
+                    api = fresh
+                    readyLangs = wanted
+                    true
+                } catch (_: Exception) {
+                    false
                 }
-                val fresh = TessBaseAPI()
-                if (!fresh.init(context.filesDir.absolutePath, "eng")) {
-                    fresh.recycle()
-                    return@withContext false
-                }
-                api = fresh
-                ready = true
-                true
-            } catch (_: Exception) {
-                false
             }
         }
-    }
 
     /**
      * Recognizes words on a downscaled copy, then maps boxes back to the
@@ -51,7 +66,7 @@ class TessOcr(private val context: Context) {
      * PDF text layer holds no garbage.
      */
     suspend fun recognize(source: Bitmap): List<OcrTextBox> = withContext(Dispatchers.Default) {
-        val current = synchronized(lock) { if (!ready) null else api } ?: return@withContext emptyList()
+        val current = synchronized(lock) { api } ?: return@withContext emptyList()
         try {
             val scaled = downscale(source, MAX_DIM)
             // Uniform downscale, so one factor maps every coordinate back.
@@ -131,7 +146,7 @@ class TessOcr(private val context: Context) {
             } catch (_: Exception) {
             }
             api = null
-            ready = false
+            readyLangs = null
         }
     }
 }

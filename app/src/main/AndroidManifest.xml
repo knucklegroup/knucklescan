@@ -3,6 +3,9 @@
 
     <uses-feature android:name="android.hardware.camera.any" android:required="true" />
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Only for on-demand downloads the user taps (OCR languages, translation
+         models). Scans never leave the device. -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <application
         android:label="knucklescan"

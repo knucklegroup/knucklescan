@@ -33,6 +33,7 @@ import com.knucklescan.app.data.DocMeta
 import com.knucklescan.app.data.InkPoint
 import com.knucklescan.app.data.InkStroke
 import com.knucklescan.app.data.LibraryStore
+import com.knucklescan.app.data.OcrLanguageStore
 import com.knucklescan.app.data.PageMeta
 import com.knucklescan.app.data.PageStore
 import com.knucklescan.app.data.Rule
@@ -110,6 +111,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
     val bgExecutor = remember { Executors.newSingleThreadExecutor() }
 
     val pageStore = remember { PageStore(context) }
+    val langStore = remember { OcrLanguageStore(context) }
     val rulesStore = remember { RulesStore(context) }
     val signatureStore = remember { SignatureStore(context) }
     var previewNotice by remember { mutableStateOf<String?>(null) }
@@ -158,6 +160,9 @@ fun ScanNav(modifier: Modifier = Modifier) {
     var showRules by remember { mutableStateOf(false) }
     var diffIds by remember { mutableStateOf<Pair<Long, Long>?>(null) }
     var nameSuggestion by remember { mutableStateOf<String?>(null) }
+    var ocrLangs by remember { mutableStateOf(settingsStore.ocrLangs) }
+    var downloadingLang by remember { mutableStateOf<String?>(null) }
+    var langError by remember { mutableStateOf<String?>(null) }
     var libraryQuery by remember { mutableStateOf("") }
     var libraryFilter by remember { mutableStateOf(com.knucklescan.app.ui.state.DocFilter.ALL) }
     var libraryGrid by remember { mutableStateOf(false) }
@@ -171,6 +176,36 @@ fun ScanNav(modifier: Modifier = Modifier) {
                 docs = freshDocs
                 folders = freshFolders
                 rules = freshRules
+            }
+        }
+    }
+
+    /** Enables or downloads an OCR language, then re-initializes Tesseract. */
+    fun toggleOcrLang(code: String) {
+        if (downloadingLang != null) return
+        langError = null
+        if (code in ocrLangs) {
+            if (ocrLangs.size == 1) return
+            ocrLangs = ocrLangs - code
+            settingsStore.ocrLangs = ocrLangs
+            return
+        }
+        if (langStore.downloaded(code)) {
+            ocrLangs = ocrLangs + code
+            settingsStore.ocrLangs = ocrLangs
+            return
+        }
+        downloadingLang = code
+        scope.launch {
+            try {
+                if (langStore.download(code)) {
+                    ocrLangs = ocrLangs + code
+                    settingsStore.ocrLangs = ocrLangs
+                } else {
+                    langError = "Download failed — check connection and retry"
+                }
+            } finally {
+                downloadingLang = null
             }
         }
     }
@@ -206,9 +241,18 @@ fun ScanNav(modifier: Modifier = Modifier) {
                 segmenter.initialize()
             } catch (_: Exception) {
             }
-            tessOcr.ensureInit()
         }
         batch = BatchState(pages = batchStore.load())
+    }
+
+    // (Re)initializes OCR whenever the enabled language set changes.
+    LaunchedEffect(ocrLangs) {
+        withContext(Dispatchers.IO) {
+            try {
+                tessOcr.ensureInit(ocrLangs.sorted())
+            } catch (_: Exception) {
+            }
+        }
     }
 
     // Persist the batch on every change so pages survive process death.
@@ -658,6 +702,10 @@ fun ScanNav(modifier: Modifier = Modifier) {
                 defaultMode = mode,
                 ocrEnabled = exportOptions.ocrEnabled,
                 jpegQuality = settingsStore.jpegQuality,
+                ocrLangs = ocrLangs,
+                downloadingLang = downloadingLang,
+                langError = langError,
+                onToggleLang = { toggleOcrLang(it) },
                 onModeChange = {
                     mode = it
                     settingsStore.defaultColorMode = it
