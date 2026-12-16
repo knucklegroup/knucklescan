@@ -1635,6 +1635,16 @@ fun ScanNav(modifier: Modifier = Modifier) {
                             refreshLibrary()
                         }
                     },
+                    onRename = { id, name ->
+                        scope.launch(Dispatchers.IO) {
+                            if (!libraryStore.rename(id, name)) {
+                                withContext(Dispatchers.Main) {
+                                    libraryNotice = "Rename failed"
+                                }
+                            }
+                            refreshLibrary()
+                        }
+                    },
                     onMergeFolder = { mergeFolder(it) },
                     onSplit = { id, spec -> splitDoc(id, spec) },
                     onCompare = { a, b -> diffIds = a to b },

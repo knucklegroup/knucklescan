@@ -71,6 +71,7 @@ import com.knucklescan.app.ui.icons.Grid
 import com.knucklescan.app.ui.icons.List
 import com.knucklescan.app.ui.icons.Merge
 import com.knucklescan.app.ui.icons.Next
+import com.knucklescan.app.ui.icons.Pen
 import com.knucklescan.app.ui.icons.Split
 import com.knucklescan.app.ui.icons.Plus
 import com.knucklescan.app.ui.icons.Close
@@ -214,6 +215,7 @@ fun LibraryScreen(
     onToggleFavorite: (Long) -> Unit,
     onMove: (Long, Long?) -> Unit,
     onSetTags: (Long, List<String>) -> Unit,
+    onRename: (Long, String) -> Unit,
     onMergeFolder: (Long) -> Unit,
     onSplit: (Long, String) -> Unit,
     onCompare: (Long, Long) -> Unit,
@@ -236,6 +238,7 @@ fun LibraryScreen(
     var newFolderName by remember { mutableStateOf("") }
     var moveDocId by remember { mutableStateOf<Long?>(null) }
     var tagDocId by remember { mutableStateOf<Long?>(null) }
+    var renameDocId by remember { mutableStateOf<Long?>(null) }
     var splitDocId by remember { mutableStateOf<Long?>(null) }
     var compareSource by remember { mutableStateOf<Long?>(null) }
     var translateDocId by remember { mutableStateOf<Long?>(null) }
@@ -422,6 +425,7 @@ fun LibraryScreen(
             onToggleFavorite = onToggleFavorite,
             onMoveDoc = { moveDocId = it },
             onEditTags = { tagDocId = it },
+            onRenameDoc = { renameDocId = it },
             onSplit = { splitDocId = it },
             onCompare = { compareSource = it },
             onTranslate = { translateDocId = it },
@@ -503,6 +507,29 @@ fun LibraryScreen(
                 value = newFolderName,
                 onValueChange = { newFolderName = it },
                 placeholder = { Text("Folder name") },
+                singleLine = true,
+            )
+        }
+    }
+
+    val renaming = docs.firstOrNull { it.id == renameDocId }
+    if (renaming != null) {
+        var renameText by remember(renaming) {
+            mutableStateOf(renaming.name.substringBeforeLast('.', renaming.name))
+        }
+        KnuckleDialog(
+            onDismiss = { renameDocId = null },
+            title = "Rename",
+            confirmText = "Rename",
+            onConfirm = {
+                onRename(renaming.id, renameText)
+                renameDocId = null
+            },
+        ) {
+            OutlinedTextField(
+                value = renameText,
+                onValueChange = { renameText = it },
+                placeholder = { Text("Document name") },
                 singleLine = true,
             )
         }
@@ -756,6 +783,7 @@ private fun DocCard(
     onToggleFavorite: () -> Unit,
     onMove: () -> Unit,
     onEditTags: () -> Unit,
+    onRename: () -> Unit,
     onSplit: (() -> Unit)?,
     onCompare: (() -> Unit)?,
     onTranslate: (() -> Unit)?,
@@ -792,6 +820,7 @@ private fun DocCard(
             FavoriteButton(doc.favorite, onToggleFavorite)
             Spacer(Modifier.weight(1f))
             RowIconButton(Tag, "Edit tags", onEditTags)
+            RowIconButton(Pen, "Rename", onRename)
             if (onSplit != null) {
                 RowIconButton(Split, "Split pages out", onSplit)
             }
@@ -902,6 +931,7 @@ private fun LazyGridScope.DocsSection(
     onToggleFavorite: (Long) -> Unit,
     onMoveDoc: (Long) -> Unit,
     onEditTags: (Long) -> Unit,
+    onRenameDoc: (Long) -> Unit,
     onSplit: (Long) -> Unit,
     onCompare: (Long) -> Unit,
     onTranslate: (Long) -> Unit,
@@ -921,6 +951,7 @@ private fun LazyGridScope.DocsSection(
                     onToggleFavorite = { onToggleFavorite(doc.id) },
                     onMove = { onMoveDoc(doc.id) },
                     onEditTags = { onEditTags(doc.id) },
+                    onRename = { onRenameDoc(doc.id) },
                     onSplit = if (doc.isPdf) ({ onSplit(doc.id) }) else null,
                     onCompare = if (doc.ocrText.isNotBlank()) ({ onCompare(doc.id) }) else null,
                     onTranslate = if (doc.ocrText.isNotBlank()) ({ onTranslate(doc.id) }) else null,
@@ -942,6 +973,7 @@ private fun LazyGridScope.DocsSection(
                     trailing = {
                         FavoriteButton(doc.favorite, { onToggleFavorite(doc.id) })
                         RowIconButton(Tag, "Edit tags", { onEditTags(doc.id) })
+                        RowIconButton(Pen, "Rename", { onRenameDoc(doc.id) })
                         if (doc.isPdf) {
                             RowIconButton(Split, "Split pages out", { onSplit(doc.id) })
                         }

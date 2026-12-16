@@ -140,4 +140,30 @@ class LibraryStore(private val context: Context) {
         docs.removeAll { it.id == id }
         save(docs)
     }
+
+    /** Renames the stored file and its index entry. Returns false when invalid. */
+    fun rename(id: Long, baseName: String): Boolean {
+        val docs = list().toMutableList()
+        val index = docs.indexOfFirst { it.id == id }
+        if (index < 0) return false
+        val entry = docs[index]
+        val clean = baseName.trim().replace(Regex("[^A-Za-z0-9-_]+"), "_").trim('_')
+            .ifEmpty { return false }.take(80)
+        val extension = entry.name.substringAfterLast('.', "")
+        val displayName = if (extension.isNotEmpty()) "$clean.$extension" else clean
+        if (displayName == entry.name) return true
+        try {
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, displayName)
+            }
+            if (context.contentResolver.update(Uri.parse(entry.uri), values, null, null) <= 0) {
+                return false
+            }
+        } catch (_: Exception) {
+            return false
+        }
+        docs[index] = entry.copy(name = displayName, updatedMs = System.currentTimeMillis())
+        save(docs)
+        return true
+    }
 }
