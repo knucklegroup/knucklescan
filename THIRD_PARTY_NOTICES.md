@@ -43,3 +43,29 @@ The app UI uses Iconoir icons (regular outline style, stroke 1.5) from
 <https://github.com/iconoir-icons/iconoir>, MIT-licensed. The 37 icons in
 `ui/icons/Iconoir.kt` are converted 1:1 from the upstream SVGs listed in
 each icon's doc comment; no art was redrawn.
+
+## sbrunner/deskew (MIT)
+
+The Hough text-line deskew approach behind `SkewCorrection` is inspired by
+[sbrunner/deskew](https://github.com/sbrunner/deskew), MIT-licensed. The
+implementation is fully on-device: Canny edges → standard Hough transform →
+fold line-normal angles into a +/-45° window → most frequent angle wins.
+See `scanner/.../SkewCorrection.kt`.
+
+## OpenCV (Apache-2.0)
+
+OpenCV provides the `org.opencv.*` Mat, `Imgproc`, `Core`, `Imgcodecs`
+primitives used throughout `scanner/` (grayscale conversion, blur, Canny,
+Hough, warpPerspective/warpAffine, equalizeHist, contour detection, quad
+scoring, color detection, white balance).
+<https://opencv.org/>, Apache-2.0 (native); see OpenCV binaries for
+distribution terms.
+
+## tesseract-ocr/tessdata_fast (Apache-2.0)
+
+Per-language OCR trained data from
+[tesseract-ocr/tessdata_fast](https://github.com/tesseract-ocr/tessdata_fast),
+Apache-2.0. Downloaded at runtime from
+`https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/$lang.traineddata`
+(see `OcrLanguageStore.kt`). Supported languages: eng, deu, fra, spa, hin;
+English ships with the app.
