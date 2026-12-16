@@ -59,6 +59,8 @@ fun SettingsScreen(
                             ColorMode.GRAYSCALE -> "Gray"
                             ColorMode.BLACK_AND_WHITE -> "B&W"
                             ColorMode.ORIGINAL -> "Original"
+                            ColorMode.WHITEBOARD -> "Board"
+                            ColorMode.LIGHT_TEXT -> "Light text"
                         }
                     },
                     onSelect = onModeChange,

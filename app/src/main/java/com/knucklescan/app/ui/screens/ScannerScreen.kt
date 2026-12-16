@@ -60,6 +60,8 @@ private fun modeLabel(mode: ColorMode): String = when (mode) {
     ColorMode.COLOR -> "Color"
     ColorMode.GRAYSCALE -> "Gray"
     ColorMode.BLACK_AND_WHITE -> "B&W"
+    ColorMode.WHITEBOARD -> "Board"
+    ColorMode.LIGHT_TEXT -> "Light text"
 }
 
 private val ToolbarOff = Color(0xFF8A8A8A)

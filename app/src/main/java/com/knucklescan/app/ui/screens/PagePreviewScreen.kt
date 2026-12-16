@@ -20,13 +20,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import com.knucklescan.app.ui.state.SigStamp
 import com.knucklescan.app.ui.state.colorMode
 import com.knucklescan.app.ui.components.KnuckleDialog
@@ -60,7 +62,6 @@ import com.knucklescan.app.data.InkStroke
 import com.knucklescan.app.data.InkTool
 import com.knucklescan.app.data.PageMeta
 import com.knucklescan.app.ui.components.RowIconButton
-import com.knucklescan.app.ui.components.SegmentedControl
 import com.knucklescan.app.ui.components.ToolButton
 import com.knucklescan.app.ui.icons.Back
 import com.knucklescan.app.ui.icons.Check
@@ -373,41 +374,68 @@ fun PagePreviewScreen(
             }
         }
         if (!annotating) Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
-            Text(
-                "Filter",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
-            )
-            SegmentedControl(
-                options = ColorMode.entries,
-                selected = current?.filter ?: ColorMode.COLOR,
-                label = {
-                    when (it) {
-                        ColorMode.COLOR -> "Color"
-                        ColorMode.GRAYSCALE -> "Gray"
-                        ColorMode.BLACK_AND_WHITE -> "B&W"
-                        ColorMode.ORIGINAL -> "Original"
-                    }
-                },
-                onSelect = { mode ->
-                    val meta = current?.meta
-                    if (meta != null) onFilter(meta, mode)
-                },
-                enabled = !busy && current != null,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
-            )
-            if (pages.size > 1) {
-                TextButton(
-                    onClick = {
-                        val meta = current?.meta
-                        if (meta != null) onFilterAll(meta.colorMode())
-                    },
-                    enabled = !busy && current != null,
-                    modifier = Modifier.align(Alignment.CenterHorizontally),
-                ) {
-                    Text("Apply to all pages")
+            // Compact single-row filter strip: a label plus a scrolling chip
+            // row, so all six modes fit without wrapping or overflow.
+            Row(
+                Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "Filter",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                val filterListState = rememberLazyListState()
+                val selectedIndex = ColorMode.entries.indexOf(current?.filter ?: ColorMode.COLOR)
+                LaunchedEffect(selectedIndex) {
+                    filterListState.scrollToItem(selectedIndex)
                 }
+                LazyRow(
+                    state = filterListState,
+                    modifier = Modifier.weight(1f).padding(start = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    items(ColorMode.entries, key = { it.name }) { mode ->
+                        val active = mode == (current?.filter ?: ColorMode.COLOR)
+                        Text(
+                            text = shortFilterLabel(mode),
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            color = if (active) MaterialTheme.colorScheme.onPrimary
+                            else MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier
+                                .background(
+                                    if (active) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.background,
+                                    MaterialTheme.shapes.small,
+                                )
+                                .border(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.primary,
+                                    MaterialTheme.shapes.small,
+                                )
+                                .clickable(enabled = !busy && current != null) {
+                                    val meta = current?.meta
+                                    if (meta != null) onFilter(meta, mode)
+                                }
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                        )
+                    }
+                }
+            }
+            if (pages.size > 1) {
+                Text(
+                    "Apply to all pages",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .align(Alignment.End)
+                        .clickable(enabled = !busy && current != null) {
+                            val meta = current?.meta
+                            if (meta != null) onFilterAll(meta.colorMode())
+                        }
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                )
             }
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
@@ -625,6 +653,16 @@ private fun HueWheel(hue: Float, preview: Color, onHue: (Float) -> Unit) {
             )
         }
     }
+}
+
+/** Short single-line chip labels; Whiteboard is shortened so the strip fits. */
+private fun shortFilterLabel(mode: ColorMode): String = when (mode) {
+    ColorMode.COLOR -> "Color"
+    ColorMode.GRAYSCALE -> "Gray"
+    ColorMode.BLACK_AND_WHITE -> "B&W"
+    ColorMode.ORIGINAL -> "Original"
+    ColorMode.WHITEBOARD -> "Board"
+    ColorMode.LIGHT_TEXT -> "Light text"
 }
 
 @Composable
