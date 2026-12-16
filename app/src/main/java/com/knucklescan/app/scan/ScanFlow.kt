@@ -95,17 +95,21 @@ class ScanFlow(
                 val halves = if (spread) {
                     val (left, right) = splitSpread(enhanced)
                     enhanced.release()
-                    listOf(left to null, right to null)
+                    listOf(Triple(left, null, 0), Triple(right, null, 1))
                 } else {
-                    listOf(enhanced to quadPx
-                        ?.scaledTo(source.width.toDouble(), source.height.toDouble(), 1.0, 1.0)
-                        ?.normalized())
+                    listOf(Triple(
+                        enhanced,
+                        quadPx
+                            ?.scaledTo(source.width.toDouble(), source.height.toDouble(), 1.0, 1.0)
+                            ?.normalized(),
+                        null,
+                    ))
                 }
                 val colorName = color.name
                 val autoName = auto.name
                 val isPng = color == ColorMode.BLACK_AND_WHITE
                 withContext(Dispatchers.IO) {
-                    halves.mapIndexed { index, (mat, normalized) ->
+                    halves.mapIndexed { index, (mat, normalized, half) ->
                         val encoded = try {
                             if (isPng) encodePng(mat) else encodeJpeg(mat, 100)
                         } finally {
@@ -116,7 +120,7 @@ class ScanFlow(
                         val sourceName = pages.saveSource(id + index, sourceJpeg)
                         PageMeta(
                             id + index, fileName, sourceName, colorName, autoName, 0,
-                            normalized, isPng, docType = docType.name,
+                            normalized, isPng, docType = docType.name, spreadHalf = half,
                         )
                     }
                 }
@@ -146,10 +150,26 @@ class ScanFlow(
                     applyDeskew = meta.deskew,
                 )
                 val page = applyDocType(extracted, docTypeOf(meta))
-                val encoded = try {
-                    if (color == ColorMode.BLACK_AND_WHITE) encodePng(page) else encodeJpeg(page, 100)
-                } finally {
+                // Spread halves re-split from the re-extracted whole so a
+                // deskew, filter, or rotate toggle never restores full frame.
+                val half = meta.spreadHalf
+                val final = if (half == 0 || half == 1) {
+                    val (left, right) = splitSpread(page)
                     page.release()
+                    if (half == 0) {
+                        right.release()
+                        left
+                    } else {
+                        left.release()
+                        right
+                    }
+                } else {
+                    page
+                }
+                val encoded = try {
+                    if (color == ColorMode.BLACK_AND_WHITE) encodePng(final) else encodeJpeg(final, 100)
+                } finally {
+                    final.release()
                 }
                 val isPng = color == ColorMode.BLACK_AND_WHITE
                 val fileName = "page-${meta.id}." + if (isPng) "png" else "jpg"
