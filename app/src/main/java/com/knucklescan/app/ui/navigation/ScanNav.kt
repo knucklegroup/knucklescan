@@ -5,8 +5,10 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.rotate
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -22,7 +24,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import com.knucklescan.app.ui.components.rememberPhysicalRotation
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.viewinterop.AndroidView
@@ -94,6 +98,7 @@ import com.knucklescan.scanner.Quad
 import com.knucklescan.scanner.createQuad
 import com.knucklescan.scanner.detectDocumentQuad
 import com.knucklescan.scanner.scaledTo
+import com.knucklescan.scanner.toDisplayNormalized
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -180,6 +185,11 @@ fun ScanNav(modifier: Modifier = Modifier) {
     var batch by remember { mutableStateOf(BatchState()) }
     var mode by remember { mutableStateOf(settingsStore.defaultColorMode) }
     var docType by remember { mutableStateOf(settingsStore.defaultDocType) }
+    /** Book mode: capture a two-page spread split down the spine. Session-only. */
+    var bookSpread by remember { mutableStateOf(false) }
+    /** Physical-device rotation; icons counter-rotate, positions stay fixed. */
+    val contentRotation = rememberPhysicalRotation()
+    val upright = kotlin.math.abs(contentRotation) < 1f
     var liveQuad by remember { mutableStateOf<Quad?>(null) }
     var frameAspect by remember { mutableStateOf<Float?>(null) }
     var capturing by remember { mutableStateOf(false) }
@@ -560,7 +570,10 @@ fun ScanNav(modifier: Modifier = Modifier) {
 
     // Live detection overlay while the Scan tab is visible. The stabilizer
     // only lets a quad through after 3 steady frames, so flicker never draws.
-    LaunchedEffect(hasPermission, tab) {
+    // The orientation key restarts analysis on rotate: the normalized quad
+    // belongs to the old frame geometry until the next frame lands.
+    val displayOrientation = LocalConfiguration.current.orientation
+    LaunchedEffect(hasPermission, tab, displayOrientation) {
         liveQuad = null
         stabilizer.reset()
         if (!hasPermission || tab != Tab.Scan) return@LaunchedEffect
@@ -593,8 +606,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
                     val quad = try {
                         segmentation?.let { seg ->
                             detectDocumentQuad(seg, ImageSize(proxyW, proxyH), Mode.LIVE_ANALYSIS)
-                                ?.rotate90(rotation / 90, ImageSize(seg.width, seg.height))
-                                ?.scaledTo(seg.width.toDouble(), seg.height.toDouble(), 1.0, 1.0)
+                                ?.toDisplayNormalized(seg.width, seg.height, rotation)
                         }
                     } catch (_: Exception) {
                         null
@@ -631,9 +643,15 @@ fun ScanNav(modifier: Modifier = Modifier) {
                 if (bitmap == null) {
                     notice = "Import failed: unreadable image"
                 } else {
-                    val meta = flow.processCapture(bitmap, mode, System.currentTimeMillis(), docType)
-                    batch = batch.add(meta)
-                    notice = "Page ${batch.count} saved — keep scanning"
+                    val metas = flow.processCapture(
+                        bitmap, mode, System.currentTimeMillis(), docType, bookSpread,
+                    )
+                    metas.forEach { batch = batch.add(it) }
+                    notice = if (metas.size > 1) {
+                        "${metas.size} pages saved — keep scanning"
+                    } else {
+                        "Page ${batch.count} saved — keep scanning"
+                    }
                 }
             } catch (e: Exception) {
                 notice = "Import failed: ${e.message}"
@@ -931,8 +949,10 @@ fun ScanNav(modifier: Modifier = Modifier) {
             onPhoto = { bitmap ->
                 scope.launch {
                     try {
-                        val meta = flow.processCapture(bitmap, mode, System.currentTimeMillis(), docType)
-                        batch = batch.add(meta)
+                        val metas = flow.processCapture(
+                            bitmap, mode, System.currentTimeMillis(), docType, bookSpread,
+                        )
+                        metas.forEach { batch = batch.add(it) }
                         // Keep scanning like a batch scanner: stay on the
                         // viewfinder and let the count badge track progress.
                         notice = "Page ${batch.count} saved"
@@ -1007,8 +1027,16 @@ fun ScanNav(modifier: Modifier = Modifier) {
                             exporting = false
                             showSettings = false
                         },
-                        icon = { Icon(entry.icon, contentDescription = entry.label) },
-                        label = { Text(entry.label) },
+                        icon = {
+                            Box(Modifier.rotate(contentRotation)) {
+                                Icon(entry.icon, contentDescription = entry.label)
+                            }
+                        },
+                        label = if (upright) {
+                            { Text(entry.label) }
+                        } else {
+                            null
+                        },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = MaterialTheme.colorScheme.onPrimary,
                             selectedTextColor = MaterialTheme.colorScheme.onBackground,
@@ -1283,11 +1311,15 @@ fun ScanNav(modifier: Modifier = Modifier) {
                     onDocTypeChange = {
                         docType = it
                         settingsStore.defaultDocType = it
+                        if (it != DocType.BOOK) bookSpread = false
                         it.defaultColorMode()?.let { preset ->
                             mode = preset
                             settingsStore.defaultColorMode = preset
                         }
                     },
+                    bookSpread = bookSpread,
+                    onBookSpreadChange = { bookSpread = it },
+                    contentRotation = contentRotation,
                     onCapture = ::capture,
                     onNext = { tab = Tab.Pages },
                     onFlip = {
