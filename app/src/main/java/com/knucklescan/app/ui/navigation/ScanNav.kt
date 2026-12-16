@@ -5,8 +5,10 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.rotate
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -22,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import com.knucklescan.app.ui.components.rememberPhysicalRotation
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -72,8 +75,11 @@ import com.knucklescan.app.ui.screens.SettingsScreen
 import com.knucklescan.app.pdf.PdfTools
 import com.knucklescan.app.pdf.parsePageRanges
 import com.knucklescan.app.MainActivity
+import com.knucklescan.app.ui.state.SigStamp
 import com.knucklescan.app.ui.state.SyncStatus
 import com.knucklescan.app.ui.state.BatchState
+import com.knucklescan.app.ui.state.defaultSigStamp
+import com.knucklescan.app.ui.state.sigRectPx
 import com.knucklescan.app.ui.state.ExportFormat
 import com.knucklescan.app.ui.state.ExportOptions
 import com.knucklescan.app.ui.state.add
@@ -84,7 +90,9 @@ import com.knucklescan.app.ui.state.move
 import com.knucklescan.app.ui.state.remove
 import com.knucklescan.app.ui.state.update
 import com.knucklescan.scanner.ColorMode
+import com.knucklescan.scanner.DocType
 import com.knucklescan.scanner.ImageSize
+import com.knucklescan.scanner.defaultColorMode
 import com.knucklescan.scanner.Mode
 import com.knucklescan.app.ui.screens.highlightWidth
 import com.knucklescan.scanner.Point
@@ -92,6 +100,7 @@ import com.knucklescan.scanner.Quad
 import com.knucklescan.scanner.createQuad
 import com.knucklescan.scanner.detectDocumentQuad
 import com.knucklescan.scanner.scaledTo
+import com.knucklescan.scanner.toDisplayNormalized
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -177,6 +186,14 @@ fun ScanNav(modifier: Modifier = Modifier) {
     var tab by remember { mutableStateOf(Tab.Scan) }
     var batch by remember { mutableStateOf(BatchState()) }
     var mode by remember { mutableStateOf(settingsStore.defaultColorMode) }
+    var docType by remember { mutableStateOf(settingsStore.defaultDocType) }
+    /** Book mode: capture a two-page spread split down the spine. Session-only. */
+    var bookSpread by remember { mutableStateOf(false) }
+    /** Physical-device rotation; icons counter-rotate, positions stay fixed. */
+    val deviceOrientation = rememberPhysicalRotation()
+    val contentRotation = deviceOrientation.rotation
+    val sidewaysHeld = deviceOrientation.sidewaysHeld
+    val upright = kotlin.math.abs(contentRotation) < 1f
     var liveQuad by remember { mutableStateOf<Quad?>(null) }
     var frameAspect by remember { mutableStateOf<Float?>(null) }
     var capturing by remember { mutableStateOf(false) }
@@ -184,6 +201,11 @@ fun ScanNav(modifier: Modifier = Modifier) {
     var guides by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
     var hasPermission by remember { mutableStateOf(false) }
+    // Sideways-held phones see the whole frame fitted instead of a
+    // center-crop strip, so detection stays mappable inside the lock.
+    LaunchedEffect(sidewaysHeld, hasPermission) {
+        if (hasPermission) camera.setFill(!sidewaysHeld)
+    }
     var croppingId by remember { mutableStateOf<Long?>(null) }
     var cropBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     var previewId by remember { mutableStateOf<Long?>(null) }
@@ -590,8 +612,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
                     val quad = try {
                         segmentation?.let { seg ->
                             detectDocumentQuad(seg, ImageSize(proxyW, proxyH), Mode.LIVE_ANALYSIS)
-                                ?.rotate90(rotation / 90, ImageSize(seg.width, seg.height))
-                                ?.scaledTo(seg.width.toDouble(), seg.height.toDouble(), 1.0, 1.0)
+                                ?.toDisplayNormalized(seg.width, seg.height, rotation)
                         }
                     } catch (_: Exception) {
                         null
@@ -628,9 +649,15 @@ fun ScanNav(modifier: Modifier = Modifier) {
                 if (bitmap == null) {
                     notice = "Import failed: unreadable image"
                 } else {
-                    val meta = flow.processCapture(bitmap, mode, System.currentTimeMillis())
-                    batch = batch.add(meta)
-                    notice = "Page ${batch.count} saved — keep scanning"
+                    val metas = flow.processCapture(
+                        bitmap, mode, System.currentTimeMillis(), docType, bookSpread,
+                    )
+                    metas.forEach { batch = batch.add(it) }
+                    notice = if (metas.size > 1) {
+                        "${metas.size} pages saved — keep scanning"
+                    } else {
+                        "Page ${batch.count} saved — keep scanning"
+                    }
                 }
             } catch (e: Exception) {
                 notice = "Import failed: ${e.message}"
@@ -800,7 +827,12 @@ fun ScanNav(modifier: Modifier = Modifier) {
     }
 
     /** Burns freehand strokes (and an optional fresh signature stamp) into a page. */
-    fun saveAnnotations(meta: PageMeta, strokes: List<InkStroke>, sig: List<List<InkPoint>>?) {
+    fun saveAnnotations(
+        meta: PageMeta,
+        strokes: List<InkStroke>,
+        sig: List<List<InkPoint>>?,
+        stamp: SigStamp?,
+    ) {
         if (capturing) return
         capturing = true
         previewNotice = null
@@ -841,16 +873,9 @@ fun ScanNav(modifier: Modifier = Modifier) {
                 if (sigStrokes.isNotEmpty()) {
                     val sigBitmap = renderSignature(sigStrokes)
                     signatureStore.save(sigBitmap)
-                    val w = out.width / 3f
-                    val scale = w / sigBitmap.width
-                    val h = sigBitmap.height * scale
-                    val margin = out.width / 24f
-                    val dst = android.graphics.RectF(
-                        out.width - margin - w,
-                        out.height - margin - h,
-                        out.width - margin,
-                        out.height - margin,
-                    )
+                    val placed = stamp ?: defaultSigStamp(out.width.toFloat(), out.height.toFloat())
+                    val r = sigRectPx(out.width.toFloat(), out.height.toFloat(), placed)
+                    val dst = android.graphics.RectF(r[0], r[1], r[2], r[3])
                     canvas.drawBitmap(sigBitmap, null, dst, null)
                     sigBitmap.recycle()
                 }
@@ -928,8 +953,10 @@ fun ScanNav(modifier: Modifier = Modifier) {
             onPhoto = { bitmap ->
                 scope.launch {
                     try {
-                        val meta = flow.processCapture(bitmap, mode, System.currentTimeMillis())
-                        batch = batch.add(meta)
+                        val metas = flow.processCapture(
+                            bitmap, mode, System.currentTimeMillis(), docType, bookSpread,
+                        )
+                        metas.forEach { batch = batch.add(it) }
                         // Keep scanning like a batch scanner: stay on the
                         // viewfinder and let the count badge track progress.
                         notice = "Page ${batch.count} saved"
@@ -1004,8 +1031,16 @@ fun ScanNav(modifier: Modifier = Modifier) {
                             exporting = false
                             showSettings = false
                         },
-                        icon = { Icon(entry.icon, contentDescription = entry.label) },
-                        label = { Text(entry.label) },
+                        icon = {
+                            Box(Modifier.rotate(contentRotation)) {
+                                Icon(entry.icon, contentDescription = entry.label)
+                            }
+                        },
+                        label = if (upright) {
+                            { Text(entry.label) }
+                        } else {
+                            null
+                        },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = MaterialTheme.colorScheme.onPrimary,
                             selectedTextColor = MaterialTheme.colorScheme.onBackground,
@@ -1259,7 +1294,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
                     batch = batch.remove(meta.id)
                     previewId = null
                 },
-                onSaveAnnotations = { meta, strokes, sig -> saveAnnotations(meta, strokes, sig) },
+                onSaveAnnotations = { meta, strokes, sig, stamp -> saveAnnotations(meta, strokes, sig, stamp) },
                 onClean = { meta, strokes, alpha -> cleanPage(meta, strokes, alpha) },
                 modifier = screenModifier,
             )
@@ -1276,6 +1311,20 @@ fun ScanNav(modifier: Modifier = Modifier) {
                     hasPermission = hasPermission,
                     onPermissionChange = { hasPermission = it },
                     onModeChange = { mode = it },
+                    docType = docType,
+                    onDocTypeChange = {
+                        docType = it
+                        settingsStore.defaultDocType = it
+                        if (it != DocType.BOOK) bookSpread = false
+                        it.defaultColorMode()?.let { preset ->
+                            mode = preset
+                            settingsStore.defaultColorMode = preset
+                        }
+                    },
+                    bookSpread = bookSpread,
+                    onBookSpreadChange = { bookSpread = it },
+                    contentRotation = contentRotation,
+                    sidewaysHeld = sidewaysHeld,
                     onCapture = ::capture,
                     onNext = { tab = Tab.Pages },
                     onFlip = {
@@ -1298,7 +1347,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
                     },
                     cameraView = { viewModifier ->
                         AndroidView(
-                            factory = { camera.newPreview() },
+                            factory = { camera.newPreview(!sidewaysHeld) },
                             modifier = viewModifier,
                         )
                     },

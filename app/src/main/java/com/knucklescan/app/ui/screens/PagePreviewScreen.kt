@@ -27,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import com.knucklescan.app.ui.state.SigStamp
 import com.knucklescan.app.ui.state.colorMode
 import com.knucklescan.app.ui.components.KnuckleDialog
 import androidx.compose.runtime.Composable
@@ -100,7 +101,7 @@ fun PagePreviewScreen(
     onFilter: (PageMeta, ColorMode) -> Unit,
     onFilterAll: (ColorMode) -> Unit,
     onDelete: (PageMeta) -> Unit,
-    onSaveAnnotations: (PageMeta, List<InkStroke>, List<List<InkPoint>>?) -> Unit,
+    onSaveAnnotations: (PageMeta, List<InkStroke>, List<List<InkPoint>>?, SigStamp?) -> Unit,
     onClean: (PageMeta, List<InkStroke>, Float) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -129,6 +130,7 @@ fun PagePreviewScreen(
     val inkColor = if (inkTool == InkTool.HIGHLIGHT) markColor else penColor
     var showSign by remember { mutableStateOf(false) }
     var pendingSig by remember { mutableStateOf<List<List<InkPoint>>?>(null) }
+    var sigStamp by remember { mutableStateOf<SigStamp?>(null) }
     var strokes by remember(current?.meta?.id) { mutableStateOf(listOf<InkStroke>()) }
     var cleaning by remember { mutableStateOf(false) }
     var cleanStrokes by remember(current?.meta?.id) { mutableStateOf(listOf<InkStroke>()) }
@@ -140,6 +142,7 @@ fun PagePreviewScreen(
         annotating = false
         strokes = emptyList()
         pendingSig = null
+        sigStamp = null
     }
 
     fun exitCleaning() {
@@ -201,6 +204,9 @@ fun PagePreviewScreen(
                     strokes = strokes,
                     loadBitmap = loadBitmap,
                     onStroke = { strokes = strokes + it },
+                    signature = pendingSig,
+                    sigStamp = sigStamp,
+                    onSigStamp = { sigStamp = it },
                 )
             } else if (cleaning && page == pagerState.currentPage) {
                 AnnotateCanvas(
@@ -266,7 +272,7 @@ fun PagePreviewScreen(
                 ToolButton(
                     Delete,
                     "Clear",
-                    { strokes = emptyList(); pendingSig = null },
+                    { strokes = emptyList(); pendingSig = null; sigStamp = null },
                     enabled = !busy && (strokes.isNotEmpty() || pendingSig != null),
                 )
                 ToolButton(Sign, "Sign", { showSign = true }, enabled = !busy)
@@ -274,7 +280,7 @@ fun PagePreviewScreen(
                     Check,
                     "Save",
                     {
-                        current?.meta?.let { onSaveAnnotations(it, strokes, pendingSig) }
+                        current?.meta?.let { onSaveAnnotations(it, strokes, pendingSig, sigStamp) }
                         exitAnnotate()
                     },
                     enabled = !busy && (strokes.isNotEmpty() || pendingSig != null),
@@ -329,6 +335,7 @@ fun PagePreviewScreen(
                 onDismiss = { showSign = false },
                 onSave = {
                     pendingSig = it
+                    sigStamp = null
                     showSign = false
                 },
             )

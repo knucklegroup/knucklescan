@@ -3,6 +3,8 @@ package com.knucklescan.app.ui.state
 import com.knucklescan.app.data.PageMeta
 import com.knucklescan.app.data.toQuad
 import com.knucklescan.scanner.ColorMode
+import com.knucklescan.scanner.DocType
+import com.knucklescan.scanner.label
 
 // Pure-Kotlin UI state. Batch entries are the persisted PageMeta records,
 // so the UI, storage, and export all share one model.
@@ -49,12 +51,17 @@ fun PageMeta.colorMode(): ColorMode = try {
 /** Short human description for list rows, e.g. "Color · cropped". */
 fun PageMeta.describe(): String {
     val detected = if (toQuad() != null) "cropped" else "full frame"
+    val type = try {
+        DocType.valueOf(docType).label()
+    } catch (_: IllegalArgumentException) {
+        null
+    }?.takeUnless { it == DocType.DOCUMENT.label() }?.let { " · $it" }.orEmpty()
     return when (colorMode()) {
         ColorMode.COLOR -> "Color"
         ColorMode.GRAYSCALE -> "Gray"
         ColorMode.BLACK_AND_WHITE -> "B&W"
         ColorMode.ORIGINAL -> "Original"
-    } + " · $detected"
+    } + " · $detected$type"
 }
 
 enum class DocFilter { ALL, FAVORITES, PDF, IMAGES }

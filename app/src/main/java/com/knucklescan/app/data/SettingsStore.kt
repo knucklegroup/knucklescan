@@ -3,6 +3,7 @@ package com.knucklescan.app.data
 import android.content.Context
 import androidx.core.content.edit
 import com.knucklescan.scanner.ColorMode
+import com.knucklescan.scanner.DocType
 
 /** Minimal settings in SharedPreferences: default enhancement, OCR, quality. */
 class SettingsStore(context: Context) {
@@ -19,6 +20,15 @@ class SettingsStore(context: Context) {
     var ocrEnabled: Boolean
         get() = prefs.getBoolean(KEY_OCR, true)
         set(value) = prefs.edit { putBoolean(KEY_OCR, value) }
+
+    /** Capture preset remembered between launches. */
+    var defaultDocType: DocType
+        get() = try {
+            DocType.valueOf(prefs.getString(KEY_DOCTYPE, DocType.DOCUMENT.name) ?: DocType.DOCUMENT.name)
+        } catch (_: IllegalArgumentException) {
+            DocType.DOCUMENT
+        }
+        set(value) = prefs.edit { putString(KEY_DOCTYPE, value.name) }
 
     /** Library grid view instead of list rows. */
     var libraryGrid: Boolean
@@ -40,6 +50,7 @@ class SettingsStore(context: Context) {
     companion object {
         private const val KEY_MODE = "default_color_mode"
         private const val KEY_OCR = "ocr_enabled"
+        private const val KEY_DOCTYPE = "default_doc_type"
 
         private const val KEY_LANGS = "ocr_langs"
         private const val KEY_GRID = "library_grid"

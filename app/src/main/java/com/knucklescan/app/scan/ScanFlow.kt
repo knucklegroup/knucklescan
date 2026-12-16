@@ -8,8 +8,13 @@ import com.knucklescan.app.data.SettingsStore
 import com.knucklescan.app.data.denormalized
 import com.knucklescan.app.data.normalized
 import com.knucklescan.scanner.ColorMode
+import com.knucklescan.scanner.DocType
 import com.knucklescan.scanner.ImageSize
 import com.knucklescan.scanner.Mode
+import com.knucklescan.scanner.boostWhiteboardSaturation
+import com.knucklescan.scanner.cropToAspect
+import com.knucklescan.scanner.splitSpread
+import com.knucklescan.scanner.targetAspect
 import com.knucklescan.scanner.Quad
 import com.knucklescan.scanner.autoColorMode
 import com.knucklescan.scanner.decodeJpegOrPng
@@ -38,8 +43,17 @@ class ScanFlow(
 ) {
     private val app = context.applicationContext
 
-    /** Full processing for one shutter press. Returns persisted metadata. */
-    suspend fun processCapture(source: Bitmap, prefer: ColorMode?, id: Long): PageMeta =
+    /**
+     * Full processing for one shutter press. Returns persisted metadata —
+     * one entry, or two when a book spread is split down the spine.
+     */
+    suspend fun processCapture(
+        source: Bitmap,
+        prefer: ColorMode?,
+        id: Long,
+        docType: DocType = DocType.DOCUMENT,
+        spread: Boolean = false,
+    ): List<PageMeta> =
         withContext(Dispatchers.Default) {
             val rgba = Mat()
             Utils.bitmapToMat(source, rgba)
@@ -70,27 +84,49 @@ class ScanFlow(
                     ColorMode.COLOR
                 }
                 val color = prefer ?: auto
-                val page = if (quadPx != null) {
+                val extracted = if (quadPx != null) {
                     extractDocument(bgr, quadPx, 0, color, auto, maxPixels(color), null)
                 } else {
                     rotate(resizeForMaxPixels(bgr, maxPixels(color).toDouble()), 0)
                 }
-                val encoded = try {
-                    if (color == ColorMode.BLACK_AND_WHITE) encodePng(page) else encodeJpeg(page, 100)
-                } finally {
-                    page.release()
+                val enhanced = applyDocType(extracted, docType)
+                // A spread becomes two halves; each half keeps the whole-spread
+                // quad so deskew, filter, rotate, and adjust re-extract the
+                // same perspective-corrected spread before re-splitting.
+                val halves = if (spread) {
+                    val (left, right) = splitSpread(enhanced)
+                    enhanced.release()
+                    val spreadNorm = quadPx
+                        ?.scaledTo(source.width.toDouble(), source.height.toDouble(), 1.0, 1.0)
+                        ?.normalized()
+                    listOf(Triple(left, spreadNorm, 0), Triple(right, spreadNorm, 1))
+                } else {
+                    listOf(Triple(
+                        enhanced,
+                        quadPx
+                            ?.scaledTo(source.width.toDouble(), source.height.toDouble(), 1.0, 1.0)
+                            ?.normalized(),
+                        null,
+                    ))
                 }
-                val sourceJpeg = encodeJpeg(bgr, 90)
                 val colorName = color.name
                 val autoName = auto.name
-                val normalized = quadPx
-                    ?.scaledTo(source.width.toDouble(), source.height.toDouble(), 1.0, 1.0)
-                    ?.normalized()
+                val isPng = color == ColorMode.BLACK_AND_WHITE
                 withContext(Dispatchers.IO) {
-                    val isPng = color == ColorMode.BLACK_AND_WHITE
-                    val fileName = pages.savePage(id, encoded, isPng)
-                    val sourceName = pages.saveSource(id, sourceJpeg)
-                    PageMeta(id, fileName, sourceName, colorName, autoName, 0, normalized, isPng)
+                    halves.mapIndexed { index, (mat, normalized, half) ->
+                        val encoded = try {
+                            if (isPng) encodePng(mat) else encodeJpeg(mat, 100)
+                        } finally {
+                            mat.release()
+                        }
+                        val fileName = pages.savePage(id + index, encoded, isPng)
+                        val sourceJpeg = encodeJpeg(bgr, 90)
+                        val sourceName = pages.saveSource(id + index, sourceJpeg)
+                        PageMeta(
+                            id + index, fileName, sourceName, colorName, autoName, 0,
+                            normalized, isPng, docType = docType.name, spreadHalf = half,
+                        )
+                    }
                 }
             } catch (e: Exception) {
                 android.util.Log.e("ScanFlow", "processCapture failed", e)
@@ -113,14 +149,31 @@ class ScanFlow(
                 val quadPx = quad.denormalized(src.width(), src.height())
                 val color = ColorMode.valueOf(meta.colorMode)
                 val auto = ColorMode.valueOf(meta.autoMode)
-                val page = extractDocument(
+                val extracted = extractDocument(
                     src, quadPx, meta.rotation, color, auto, maxPixels(color), null,
                     applyDeskew = meta.deskew,
                 )
-                val encoded = try {
-                    if (color == ColorMode.BLACK_AND_WHITE) encodePng(page) else encodeJpeg(page, 100)
-                } finally {
+                val page = applyDocType(extracted, docTypeOf(meta))
+                // Spread halves re-split from the re-extracted whole so a
+                // deskew, filter, or rotate toggle never restores full frame.
+                val half = meta.spreadHalf
+                val final = if (half == 0 || half == 1) {
+                    val (left, right) = splitSpread(page)
                     page.release()
+                    if (half == 0) {
+                        right.release()
+                        left
+                    } else {
+                        left.release()
+                        right
+                    }
+                } else {
+                    page
+                }
+                val encoded = try {
+                    if (color == ColorMode.BLACK_AND_WHITE) encodePng(final) else encodeJpeg(final, 100)
+                } finally {
+                    final.release()
                 }
                 val isPng = color == ColorMode.BLACK_AND_WHITE
                 val fileName = "page-${meta.id}." + if (isPng) "png" else "jpg"
@@ -137,6 +190,32 @@ class ScanFlow(
                 src.release()
             }
         }
+
+    /**
+     * Per-type finish after extraction: marker recovery for whiteboards and
+     * the fixed card frame for ID and business cards. Each step replaces the
+     * mat it consumes, so callers release only the result.
+     */
+    private fun applyDocType(extracted: Mat, docType: DocType): Mat {
+        var page = extracted
+        if (docType == DocType.WHITEBOARD && page.channels() >= 3) {
+            val boosted = boostWhiteboardSaturation(page)
+            page.release()
+            page = boosted
+        }
+        docType.targetAspect()?.let { aspect ->
+            val cropped = cropToAspect(page, aspect)
+            page.release()
+            page = cropped
+        }
+        return page
+    }
+
+    private fun docTypeOf(meta: PageMeta): DocType = try {
+        DocType.valueOf(meta.docType)
+    } catch (_: IllegalArgumentException) {
+        DocType.DOCUMENT
+    }
 
     private fun maxPixels(color: ColorMode): Long = when (color) {
         ColorMode.BLACK_AND_WHITE -> 8_000_000L
