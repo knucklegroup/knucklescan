@@ -131,6 +131,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for setup and rules and
 - [sbrunner/deskew](https://github.com/sbrunner/deskew) for the Hough text-line deskew approach behind `SkewCorrection` (MIT)
 - [Iconoir](https://github.com/iconoir-icons/iconoir) for the outline icon set used across the UI
 - [OpenCV](https://opencv.org/) for on-device vision primitives
+- [fairscan-segmentation-model](https://github.com/pynicolas/fairscan-segmentation-model) for the on-device segmentation weights (`fairscan-segmentation-model.tflite`), downloaded at build time (see `THIRD_PARTY_NOTICES.md`)
+- [tesseract-ocr/tessdata_fast](https://github.com/tesseract-ocr/tessdata_fast) for per-language OCR trained data downloaded at runtime (see `THIRD_PARTY_NOTICES.md`)
 
 ## License
 
