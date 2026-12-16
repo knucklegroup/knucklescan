@@ -133,6 +133,7 @@ fun ScannerScreen(
                     liveQuad = quad,
                     frameAspect = frameAspect,
                     fill = !sidewaysHeld,
+                    horizontal = sidewaysHeld,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -364,57 +365,52 @@ private fun ShutterButton(onClick: () -> Unit, enabled: Boolean, compact: Boolea
 }
 
 /**
- * Book-spread overlay: a pre-drawn dotted spine runs the full height of the
- * screen as the binder-alignment guide, and the two half-page boxes are
- * drawn live from detection — the detected quad split down its middle, or
- * the full frame halved when nothing is detected yet.
+ * Book-spread overlay: just the binder guide, nothing else. It runs
+ * vertical down the middle when the phone is upright and horizontal across
+ * the middle when held sideways; a live detection moves it onto the
+ * detected spine, otherwise it stays centered. No box borders.
  */
 @Composable
 private fun SpreadOverlay(
     liveQuad: Quad?,
     frameAspect: Float?,
     fill: Boolean = true,
+    horizontal: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     Canvas(modifier) {
         val white = Color.White
-        // Half-frames leave the spine side open: a solid middle edge would
-        // fill the dotted spine's gaps and make it read as a solid line.
-        fun half(a: Offset, b: Offset, c: Offset, d: Offset) {
-            drawLine(white, a, b, strokeWidth = 4f)
-            drawLine(white, b, c, strokeWidth = 4f)
-            drawLine(white, c, d, strokeWidth = 4f)
-        }
-        // Persistent binder guide: full-height dotted center line, drawn
-        // before the live boxes so it reads as one unbroken guide. A dark
-        // underlay keeps it visible on white paper as well as dark scenes.
-        val midX = size.width / 2f
+        // Dark underlay keeps the guide visible on white paper and dark scenes.
         val dashes = PathEffect.dashPathEffect(floatArrayOf(48f, 32f))
-        drawLine(
-            color = Color.Black.copy(alpha = 0.55f),
-            start = Offset(midX, 0f),
-            end = Offset(midX, size.height),
-            strokeWidth = 11f,
-            pathEffect = dashes,
-        )
-        drawLine(
-            color = white.copy(alpha = 0.9f),
-            start = Offset(midX, 0f),
-            end = Offset(midX, size.height),
-            strokeWidth = 5f,
-            pathEffect = dashes,
-        )
+        fun guide(a: Offset, b: Offset) {
+            drawLine(
+                color = Color.Black.copy(alpha = 0.55f),
+                start = a,
+                end = b,
+                strokeWidth = 11f,
+                pathEffect = dashes,
+            )
+            drawLine(
+                color = white.copy(alpha = 0.9f),
+                start = a,
+                end = b,
+                strokeWidth = 5f,
+                pathEffect = dashes,
+            )
+        }
         if (liveQuad != null) {
             val pts = mapQuad(liveQuad, frameAspect, fill, size.width, size.height)
-            val top = (pts[0] + pts[1]) / 2f
-            val bottom = (pts[3] + pts[2]) / 2f
-            half(bottom, pts[3], pts[0], top)
-            half(top, pts[1], pts[2], bottom)
+            if (horizontal) {
+                guide((pts[0] + pts[3]) / 2f, (pts[1] + pts[2]) / 2f)
+            } else {
+                guide((pts[0] + pts[1]) / 2f, (pts[3] + pts[2]) / 2f)
+            }
+        } else if (horizontal) {
+            val midY = size.height / 2f
+            guide(Offset(0f, midY), Offset(size.width, midY))
         } else {
-            val w = size.width
-            val h = size.height
-            half(Offset(midX, h), Offset(0f, h), Offset(0f, 0f), Offset(midX, 0f))
-            half(Offset(midX, 0f), Offset(w, 0f), Offset(w, h), Offset(midX, h))
+            val midX = size.width / 2f
+            guide(Offset(midX, 0f), Offset(midX, size.height))
         }
     }
 }
