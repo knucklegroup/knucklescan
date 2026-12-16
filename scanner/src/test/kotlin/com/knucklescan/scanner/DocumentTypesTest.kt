@@ -6,6 +6,7 @@ import org.junit.Test
 import org.opencv.core.Core
 import org.opencv.core.CvType
 import org.opencv.core.Mat
+import org.opencv.core.Rect
 import org.opencv.core.Scalar
 import org.opencv.imgproc.Imgproc
 
@@ -72,6 +73,30 @@ class DocumentTypesTest {
         assertThat(boosted.rows()).isEqualTo(40)
         src.release()
         boosted.release()
+    }
+
+    @Test
+    fun `spread splits at the dark spine`() {
+        val spread = solidBgr(600, 800, 220.0, 220.0, 220.0)
+        // Off-center binder shadow.
+        Imgproc.rectangle(spread, Rect(314, 0, 12, 800), Scalar(60.0, 60.0, 60.0), -1)
+        val (left, right) = splitSpread(spread)
+        assertThat(left.cols() + right.cols()).isEqualTo(600)
+        assertThat(left.cols()).isCloseTo(320, within(12))
+        left.release()
+        right.release()
+        spread.release()
+    }
+
+    @Test
+    fun `flat spread without a spine splits dead center`() {
+        val spread = solidBgr(600, 800, 220.0, 220.0, 220.0)
+        val (left, right) = splitSpread(spread)
+        assertThat(left.cols()).isEqualTo(300)
+        assertThat(right.cols()).isEqualTo(300)
+        left.release()
+        right.release()
+        spread.release()
     }
 
     private fun meanSaturation(bgr: Mat): Double {

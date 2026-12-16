@@ -5,6 +5,7 @@ import org.opencv.core.CvType
 import org.opencv.core.Mat
 import org.opencv.core.Rect
 import org.opencv.core.Scalar
+import org.opencv.core.Size
 import org.opencv.imgproc.Imgproc
 import kotlin.math.roundToInt
 
@@ -73,6 +74,51 @@ fun cropToAspect(src: Mat, aspect: Float): Mat {
  * Marker colors survive white balance but come out washed; scaling the HSV
  * saturation channel puts the ink back without touching the board itself.
  */
+/**
+ * Splits a two-page spread down the binder. The spine is the darkest
+ * vertical band near the middle; when nothing stands out it falls back to
+ * the exact center. Returns left and right clones.
+ */
+fun splitSpread(page: Mat): Pair<Mat, Mat> {
+    val spine = findSpineX(page)
+    val left = Mat(page, Rect(0, 0, spine, page.rows())).clone()
+    val right = Mat(page, Rect(spine, 0, page.cols() - spine, page.rows())).clone()
+    return left to right
+}
+
+private fun findSpineX(page: Mat): Int {
+    val probeWidth = 200
+    val scale = probeWidth.toDouble() / page.cols()
+    val small = Mat()
+    Imgproc.resize(page, small, Size(probeWidth.toDouble(), page.rows() * scale))
+    val gray = Mat()
+    if (small.channels() > 1) Imgproc.cvtColor(small, gray, Imgproc.COLOR_BGR2GRAY)
+    else small.copyTo(gray)
+    small.release()
+    val blurred = Mat()
+    Imgproc.GaussianBlur(gray, blurred, Size(5.0, 25.0), 0.0)
+    gray.release()
+    val means = DoubleArray(probeWidth) { x ->
+        Core.mean(blurred.col(x)).`val`[0]
+    }
+    blurred.release()
+    val median = means.sorted()[means.size / 2]
+    val lo = (probeWidth * 0.35).toInt()
+    val hi = (probeWidth * 0.65).toInt()
+    var best = probeWidth / 2
+    var bestMean = Double.MAX_VALUE
+    for (x in lo..hi) {
+        if (means[x] < bestMean) {
+            bestMean = means[x]
+            best = x
+        }
+    }
+    // No convincing valley: split dead center instead of a false edge.
+    if (bestMean > median * 0.9) return page.cols() / 2
+    return ((best + 0.5) / probeWidth * page.cols()).roundToInt()
+        .coerceIn(1, page.cols() - 1)
+}
+
 fun boostWhiteboardSaturation(bgr: Mat, factor: Double = 1.3): Mat {
     if (bgr.channels() < 3) return bgr.clone()
     val hsv = Mat()
