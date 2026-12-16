@@ -245,6 +245,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
     var translationBusy by remember { mutableStateOf(false) }
     var summaryDoc by remember { mutableStateOf<Pair<String, List<String>>?>(null) }
     var ocrLangs by remember { mutableStateOf(settingsStore.ocrLangs) }
+    var nameTemplate by remember { mutableStateOf(settingsStore.nameTemplate) }
 
     var downloadingLang by remember { mutableStateOf<String?>(null) }
     var langError by remember { mutableStateOf<String?>(null) }
@@ -524,12 +525,32 @@ fun ScanNav(modifier: Modifier = Modifier) {
         }
     }
 
-    // Suggests a file name from the first page's OCR when exporting opens.
+    // Names the export from the template when exporting opens; the OCR
+    // suggestion stays available as a one-tap override.
     LaunchedEffect(exporting) {
         if (!exporting) {
             nameSuggestion = null
             return@LaunchedEffect
         }
+        val now = java.util.Calendar.getInstance()
+        val firstType = batch.pages.firstOrNull()?.let { meta ->
+            try {
+                com.knucklescan.scanner.DocType.valueOf(meta.docType).label()
+            } catch (_: IllegalArgumentException) {
+                "Document"
+            }
+        } ?: "Document"
+        exportOptions = exportOptions.copy(
+            fileName = com.knucklescan.scanner.intel.renderName(
+                settingsStore.nameTemplate,
+                firstType,
+                now.get(java.util.Calendar.YEAR),
+                now.get(java.util.Calendar.MONTH) + 1,
+                now.get(java.util.Calendar.DAY_OF_MONTH),
+                now.get(java.util.Calendar.HOUR_OF_DAY),
+                now.get(java.util.Calendar.MINUTE),
+            ),
+        )
         nameSuggestion = withContext(Dispatchers.IO) {
             try {
                 val first = batch.pages.firstOrNull() ?: return@withContext null
@@ -1315,6 +1336,11 @@ fun ScanNav(modifier: Modifier = Modifier) {
                 ocrLangs = ocrLangs,
                 downloadingLang = downloadingLang,
                 langError = langError,
+                nameTemplate = nameTemplate,
+                onNameTemplateChange = {
+                    nameTemplate = it
+                    settingsStore.nameTemplate = it
+                },
                 onToggleLang = { toggleOcrLang(it) },
                 onModeChange = {
                     mode = it

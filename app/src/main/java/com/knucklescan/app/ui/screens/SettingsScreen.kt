@@ -1,7 +1,11 @@
 package com.knucklescan.app.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
@@ -12,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -23,11 +28,19 @@ import com.knucklescan.app.ui.components.PrimaryButton
 import com.knucklescan.app.ui.components.SectionTitle
 import com.knucklescan.app.ui.components.SegmentedControl
 import com.knucklescan.scanner.ColorMode
+import com.knucklescan.scanner.intel.DEFAULT_NAME_TEMPLATE
+import com.knucklescan.scanner.intel.renderName
 
 // Settings: default enhancement, OCR toggle, JPEG quality, OCR languages.
 // Everything else stays automatic, in the FairScan spirit.
 
 private val Modes = listOf(ColorMode.COLOR, ColorMode.GRAYSCALE, ColorMode.BLACK_AND_WHITE)
+
+/** Template tokens a tap appends to the scan name template. */
+private val NAME_TOKENS = listOf(
+    "{type}", "{year}", "{month}", "{day}", "{hours}", "{minutes}",
+    "{DDMMYYYY}", "{MMDDYYYY}", "{longdate}", "{time}",
+)
 @Composable
 fun SettingsScreen(
     defaultMode: ColorMode,
@@ -35,6 +48,8 @@ fun SettingsScreen(
     ocrLangs: Set<String>,
     downloadingLang: String?,
     langError: String?,
+    nameTemplate: String,
+    onNameTemplateChange: (String) -> Unit,
     onModeChange: (ColorMode) -> Unit,
     onOcrChange: (Boolean) -> Unit,
     onToggleLang: (String) -> Unit,
@@ -75,6 +90,55 @@ fun SettingsScreen(
                     ),
                 )
                 Text("Searchable text (on-device OCR)", style = MaterialTheme.typography.bodyMedium)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Scan name template", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    "Tokens: {type} {year} {month} {day} {hours} {minutes} " +
+                        "{DDMMYYYY} {MMDDYYYY} {longdate} {time}. Tap one to append it.",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    value = nameTemplate,
+                    onValueChange = onNameTemplateChange,
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    items(NAME_TOKENS) { token ->
+                        Text(
+                            text = token,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier
+                                .border(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.primary,
+                                    MaterialTheme.shapes.small,
+                                )
+                                .clickable(onClick = { onNameTemplateChange(nameTemplate + token) })
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                        )
+                    }
+                }
+                val previewNow = java.util.Calendar.getInstance()
+                Text(
+                    "Example: " + renderName(
+                        nameTemplate.ifBlank { DEFAULT_NAME_TEMPLATE },
+                        "Document",
+                        previewNow.get(java.util.Calendar.YEAR),
+                        previewNow.get(java.util.Calendar.MONTH) + 1,
+                        previewNow.get(java.util.Calendar.DAY_OF_MONTH),
+                        previewNow.get(java.util.Calendar.HOUR_OF_DAY),
+                        previewNow.get(java.util.Calendar.MINUTE),
+                    ),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("OCR languages", style = MaterialTheme.typography.bodyLarge)

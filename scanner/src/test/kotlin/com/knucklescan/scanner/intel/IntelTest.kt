@@ -26,6 +26,33 @@ class IntelTest {
     }
 
     @Test
+    fun `template renders every token`() {
+        val name = renderName(
+            "KnuckleScan {type} {DDMMYYYY} {MMDDYYYY} {longdate} {year}-{month}-{day} {time} {hours}:{minutes}",
+            "Book", 2026, 12, 16, 9, 5,
+        )
+        assertThat(name).isEqualTo(
+            "KnuckleScan Book 16122026 12162026 16th December 2026 2026-12-16 0905 09:05",
+        )
+    }
+
+    @Test
+    fun `template ordinals cover st nd rd and teens`() {
+        fun longdate(day: Int) = renderName("{longdate}", "Document", 2026, 3, day, 0, 0)
+        assertThat(longdate(1)).isEqualTo("1st March 2026")
+        assertThat(longdate(2)).isEqualTo("2nd March 2026")
+        assertThat(longdate(3)).isEqualTo("3rd March 2026")
+        assertThat(longdate(11)).isEqualTo("11th March 2026")
+        assertThat(longdate(22)).isEqualTo("22nd March 2026")
+    }
+
+    @Test
+    fun `template leaves unknown tokens alone`() {
+        assertThat(renderName("Scan {bogus} {DDMMYYYY}", "Document", 2026, 1, 2, 3, 4))
+            .isEqualTo("Scan {bogus} 02012026")
+    }
+
+    @Test
     fun `classifier tells receipts invoices ids and photos apart`() {
         assertThat(classifyDocument("ACME STORE TOTAL $3.75 01/12/2026", 0.7f)).isEqualTo(DocType.RECEIPT)
         assertThat(classifyDocument("INVOICE #42 Bill to ACME Corp Net 30 days", 0.7f)).isEqualTo(DocType.INVOICE)

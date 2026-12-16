@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.core.content.edit
 import com.knucklescan.scanner.ColorMode
 import com.knucklescan.scanner.DocType
+import com.knucklescan.scanner.intel.DEFAULT_NAME_TEMPLATE
 
 /** Minimal settings in SharedPreferences: default enhancement, OCR, quality. */
 class SettingsStore(context: Context) {
@@ -47,6 +48,14 @@ class SettingsStore(context: Context) {
             prefs.edit { putStringSet(KEY_LANGS, clean) }
         }
 
+    /** Scan name template; blank resets to the default on read. */
+    var nameTemplate: String
+        get() = prefs.getString(KEY_TEMPLATE, DEFAULT_NAME_TEMPLATE)
+            .orEmpty().ifBlank { DEFAULT_NAME_TEMPLATE }
+        set(value) = prefs.edit {
+            putString(KEY_TEMPLATE, value.take(120).ifBlank { DEFAULT_NAME_TEMPLATE })
+        }
+
     companion object {
         private const val KEY_MODE = "default_color_mode"
         private const val KEY_OCR = "ocr_enabled"
@@ -54,5 +63,6 @@ class SettingsStore(context: Context) {
 
         private const val KEY_LANGS = "ocr_langs"
         private const val KEY_GRID = "library_grid"
+        private const val KEY_TEMPLATE = "name_template"
     }
 }

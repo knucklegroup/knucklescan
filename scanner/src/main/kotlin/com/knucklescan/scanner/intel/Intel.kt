@@ -98,6 +98,52 @@ fun DocType.autoTag(): String? = when (this) {
 }
 
 /**
+ * Renders a user template into a scan name. Tokens (all optional):
+ * {type} scan type, {year} {month} {day} {hours} {minutes} numbers,
+ * {DDMMYYYY} {MMDDYYYY} compact dates, {longdate} like "16th December
+ * 2026", {time} file-safe HHmm. Unknown braces are left untouched.
+ * Pure Kotlin with explicit fields, so JVM tests and any platform can use it.
+ */
+fun renderName(
+    template: String,
+    scanType: String,
+    year: Int,
+    month: Int,
+    day: Int,
+    hours: Int,
+    minutes: Int,
+): String {
+    fun two(n: Int) = n.toString().padStart(2, '0')
+    val ordinal = when {
+        day in 11..13 -> "th"
+        day % 10 == 1 -> "st"
+        day % 10 == 2 -> "nd"
+        day % 10 == 3 -> "rd"
+        else -> "th"
+    }
+    val monthName = MONTH_NAMES.getOrElse(month - 1) { "" }
+    return template
+        .replace("{type}", scanType)
+        .replace("{year}", year.toString())
+        .replace("{month}", two(month))
+        .replace("{day}", two(day))
+        .replace("{hours}", two(hours))
+        .replace("{minutes}", two(minutes))
+        .replace("{DDMMYYYY}", "${two(day)}${two(month)}$year")
+        .replace("{MMDDYYYY}", "${two(month)}${two(day)}$year")
+        .replace("{longdate}", "$day$ordinal $monthName $year".trim())
+        .replace("{time}", "${two(hours)}${two(minutes)}")
+}
+
+private val MONTH_NAMES = listOf(
+    "January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December",
+)
+
+/** Default template used until the user writes their own. */
+const val DEFAULT_NAME_TEMPLATE = "KnuckleScan {DDMMYYYY} {time}"
+
+/**
  * Suggests a file name from OCR text: first letter-bearing line, cleaned,
  * plus the date stamp. Falls back to "scan-<date>".
  */
