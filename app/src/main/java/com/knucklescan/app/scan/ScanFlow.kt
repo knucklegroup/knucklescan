@@ -13,6 +13,7 @@ import com.knucklescan.scanner.ImageSize
 import com.knucklescan.scanner.Mode
 import com.knucklescan.scanner.boostWhiteboardSaturation
 import com.knucklescan.scanner.cropToAspect
+import com.knucklescan.scanner.splitSpread
 import com.knucklescan.scanner.targetAspect
 import com.knucklescan.scanner.Quad
 import com.knucklescan.scanner.autoColorMode
@@ -42,13 +43,17 @@ class ScanFlow(
 ) {
     private val app = context.applicationContext
 
-    /** Full processing for one shutter press. Returns persisted metadata. */
+    /**
+     * Full processing for one shutter press. Returns persisted metadata —
+     * one entry, or two when a book spread is split down the spine.
+     */
     suspend fun processCapture(
         source: Bitmap,
         prefer: ColorMode?,
         id: Long,
         docType: DocType = DocType.DOCUMENT,
-    ): PageMeta =
+        spread: Boolean = false,
+    ): List<PageMeta> =
         withContext(Dispatchers.Default) {
             val rgba = Mat()
             Utils.bitmapToMat(source, rgba)
@@ -84,26 +89,36 @@ class ScanFlow(
                 } else {
                     rotate(resizeForMaxPixels(bgr, maxPixels(color).toDouble()), 0)
                 }
-                val page = applyDocType(extracted, docType)
-                val encoded = try {
-                    if (color == ColorMode.BLACK_AND_WHITE) encodePng(page) else encodeJpeg(page, 100)
-                } finally {
-                    page.release()
+                val enhanced = applyDocType(extracted, docType)
+                // A spread becomes two full-frame halves; the whole-spread quad
+                // no longer maps to either, so halves reprocess from full frame.
+                val halves = if (spread) {
+                    val (left, right) = splitSpread(enhanced)
+                    enhanced.release()
+                    listOf(left to null, right to null)
+                } else {
+                    listOf(enhanced to quadPx
+                        ?.scaledTo(source.width.toDouble(), source.height.toDouble(), 1.0, 1.0)
+                        ?.normalized())
                 }
-                val sourceJpeg = encodeJpeg(bgr, 90)
                 val colorName = color.name
                 val autoName = auto.name
-                val normalized = quadPx
-                    ?.scaledTo(source.width.toDouble(), source.height.toDouble(), 1.0, 1.0)
-                    ?.normalized()
+                val isPng = color == ColorMode.BLACK_AND_WHITE
                 withContext(Dispatchers.IO) {
-                    val isPng = color == ColorMode.BLACK_AND_WHITE
-                    val fileName = pages.savePage(id, encoded, isPng)
-                    val sourceName = pages.saveSource(id, sourceJpeg)
-                    PageMeta(
-                        id, fileName, sourceName, colorName, autoName, 0, normalized, isPng,
-                        docType = docType.name,
-                    )
+                    halves.mapIndexed { index, (mat, normalized) ->
+                        val encoded = try {
+                            if (isPng) encodePng(mat) else encodeJpeg(mat, 100)
+                        } finally {
+                            mat.release()
+                        }
+                        val fileName = pages.savePage(id + index, encoded, isPng)
+                        val sourceJpeg = encodeJpeg(bgr, 90)
+                        val sourceName = pages.saveSource(id + index, sourceJpeg)
+                        PageMeta(
+                            id + index, fileName, sourceName, colorName, autoName, 0,
+                            normalized, isPng, docType = docType.name,
+                        )
+                    }
                 }
             } catch (e: Exception) {
                 android.util.Log.e("ScanFlow", "processCapture failed", e)
