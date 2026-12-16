@@ -188,7 +188,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
     var mode by remember { mutableStateOf(settingsStore.defaultColorMode) }
     var docType by remember { mutableStateOf(settingsStore.defaultDocType) }
     /** Book mode: capture a two-page spread split down the spine. Session-only. */
-    var bookSpread by remember { mutableStateOf(false) }
+    var bookSpread by remember { mutableStateOf(settingsStore.defaultDocType == DocType.BOOK) }
     /** Physical-device rotation; icons counter-rotate, positions stay fixed. */
     val deviceOrientation = rememberPhysicalRotation()
     val contentRotation = deviceOrientation.rotation
@@ -1315,7 +1315,9 @@ fun ScanNav(modifier: Modifier = Modifier) {
                     onDocTypeChange = {
                         docType = it
                         settingsStore.defaultDocType = it
-                        if (it != DocType.BOOK) bookSpread = false
+                        // Entering Book defaults to the 2-page spread; leaving clears it
+                        // so other presets never split.
+                        bookSpread = it == DocType.BOOK
                         it.defaultColorMode()?.let { preset ->
                             mode = preset
                             settingsStore.defaultColorMode = preset
