@@ -75,8 +75,11 @@ import com.knucklescan.app.ui.screens.SettingsScreen
 import com.knucklescan.app.pdf.PdfTools
 import com.knucklescan.app.pdf.parsePageRanges
 import com.knucklescan.app.MainActivity
+import com.knucklescan.app.ui.state.SigStamp
 import com.knucklescan.app.ui.state.SyncStatus
 import com.knucklescan.app.ui.state.BatchState
+import com.knucklescan.app.ui.state.defaultSigStamp
+import com.knucklescan.app.ui.state.sigRectPx
 import com.knucklescan.app.ui.state.ExportFormat
 import com.knucklescan.app.ui.state.ExportOptions
 import com.knucklescan.app.ui.state.add
@@ -824,7 +827,12 @@ fun ScanNav(modifier: Modifier = Modifier) {
     }
 
     /** Burns freehand strokes (and an optional fresh signature stamp) into a page. */
-    fun saveAnnotations(meta: PageMeta, strokes: List<InkStroke>, sig: List<List<InkPoint>>?) {
+    fun saveAnnotations(
+        meta: PageMeta,
+        strokes: List<InkStroke>,
+        sig: List<List<InkPoint>>?,
+        stamp: SigStamp?,
+    ) {
         if (capturing) return
         capturing = true
         previewNotice = null
@@ -865,16 +873,9 @@ fun ScanNav(modifier: Modifier = Modifier) {
                 if (sigStrokes.isNotEmpty()) {
                     val sigBitmap = renderSignature(sigStrokes)
                     signatureStore.save(sigBitmap)
-                    val w = out.width / 3f
-                    val scale = w / sigBitmap.width
-                    val h = sigBitmap.height * scale
-                    val margin = out.width / 24f
-                    val dst = android.graphics.RectF(
-                        out.width - margin - w,
-                        out.height - margin - h,
-                        out.width - margin,
-                        out.height - margin,
-                    )
+                    val placed = stamp ?: defaultSigStamp(out.width.toFloat(), out.height.toFloat())
+                    val r = sigRectPx(out.width.toFloat(), out.height.toFloat(), placed)
+                    val dst = android.graphics.RectF(r[0], r[1], r[2], r[3])
                     canvas.drawBitmap(sigBitmap, null, dst, null)
                     sigBitmap.recycle()
                 }
@@ -1293,7 +1294,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
                     batch = batch.remove(meta.id)
                     previewId = null
                 },
-                onSaveAnnotations = { meta, strokes, sig -> saveAnnotations(meta, strokes, sig) },
+                onSaveAnnotations = { meta, strokes, sig, stamp -> saveAnnotations(meta, strokes, sig, stamp) },
                 onClean = { meta, strokes, alpha -> cleanPage(meta, strokes, alpha) },
                 modifier = screenModifier,
             )

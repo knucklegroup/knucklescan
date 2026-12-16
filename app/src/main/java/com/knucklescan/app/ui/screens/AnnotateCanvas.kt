@@ -30,6 +30,9 @@ import com.knucklescan.app.data.InkStroke
 import com.knucklescan.app.data.InkTool
 import com.knucklescan.app.data.PageMeta
 import com.knucklescan.app.ui.components.KnuckleDialog
+import com.knucklescan.app.ui.state.SigStamp
+import com.knucklescan.app.ui.state.defaultSigStamp
+import com.knucklescan.app.ui.state.sigRectPx
 
 /** Stroke widths, in page pixels, shared by the canvas preview and burn-in. */
 fun penWidth(pageWidth: Int): Float = (pageWidth / 300f).coerceAtLeast(3f)
@@ -51,6 +54,9 @@ fun AnnotateCanvas(
     solidInk: Boolean = false,
     picking: Boolean = false,
     onPickColor: ((Int) -> Unit)? = null,
+    signature: List<List<InkPoint>>? = null,
+    sigStamp: SigStamp? = null,
+    onSigStamp: ((SigStamp) -> Unit)? = null,
 ) {
     var bitmap by remember(meta.id) { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(meta) {
@@ -65,6 +71,21 @@ fun AnnotateCanvas(
         }
     }
     val image = bitmap ?: return
+    // Draggable signature stamp, glued to the page in image fractions so it
+    // survives zoom and pan. Reports the default spot upward when one arrives.
+    val sigDefault = remember(signature, image.width, image.height) {
+        signature?.let { defaultSigStamp(image.width.toFloat(), image.height.toFloat()) }
+    }
+    val stamp = sigStamp ?: sigDefault
+    LaunchedEffect(signature) {
+        if (signature != null && sigStamp == null && sigDefault != null) {
+            onSigStamp?.invoke(sigDefault)
+        }
+    }
+    // Gesture-time reads must not restart the gesture: parent state moves
+    // under every drag event, so the loop follows refs, not keys.
+    val stampRef = androidx.compose.runtime.rememberUpdatedState(stamp)
+    val sigCallback = androidx.compose.runtime.rememberUpdatedState(onSigStamp)
     var live by remember(meta.id) { mutableStateOf<List<InkPoint>?>(null) }
     BoxWithConstraints(modifier.fillMaxSize().background(Color.Black)) {
         val boxW = constraints.maxWidth.toFloat()
@@ -136,10 +157,38 @@ fun AnnotateCanvas(
         }
 
         Canvas(
-            Modifier.fillMaxSize().pointerInput(meta.id, tool, color, zoomEnabled, picking) {
+            Modifier.fillMaxSize().pointerInput(meta.id, tool, color, zoomEnabled, picking, signature) {
                 awaitEachGesture {
                     val first = awaitFirstDown(requireUnconsumed = false)
-                    if (picking) {
+                    // A touch inside the stamp drags it; anywhere else draws.
+                    val cur = stampRef.value
+                    val stampHit = if (!picking && signature != null && cur != null && sigCallback.value != null) {
+                        val b = toBitmap(first.position)
+                        val r = sigRectPx(image.width.toFloat(), image.height.toFloat(), cur)
+                        val pad = 24f / (fit * zoom.coerceAtLeast(1f))
+                        b.x in r[0] - pad..r[2] + pad && b.y in r[1] - pad..r[3] + pad
+                    } else {
+                        false
+                    }
+                    if (stampHit && cur != null) {
+                        var last = toBitmap(first.position)
+                        var cx = cur.cx
+                        var cy = cur.cy
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val pressed = event.changes.firstOrNull { it.pressed } ?: break
+                            val b = toBitmap(pressed.position)
+                            val wFrac = cur.w
+                            val hFrac = wFrac * image.width / (3f * image.height)
+                            cx = (cx + (b.x - last.x) / image.width)
+                                .coerceIn(wFrac / 2f, 1f - wFrac / 2f)
+                            cy = (cy + (b.y - last.y) / image.height)
+                                .coerceIn(hFrac / 2f, 1f - hFrac / 2f)
+                            last = b
+                            sigCallback.value?.invoke(SigStamp(cx, cy, wFrac))
+                            event.changes.forEach { it.consume() }
+                        }
+                    } else if (picking) {
                         val sample = toBitmap(first.position)
                         val px = sample.x.toInt().coerceIn(0, image.width - 1)
                         val py = sample.y.toInt().coerceIn(0, image.height - 1)
@@ -215,6 +264,37 @@ fun AnnotateCanvas(
             )
             strokes.forEach { drawInk(it.points, it.highlight, it.color, this) }
             live?.let { drawInk(it, tool == InkTool.HIGHLIGHT, color, this) }
+            if (signature != null && stamp != null) {
+                val r = sigRectPx(image.width.toFloat(), image.height.toFloat(), stamp)
+                val wPx = r[2] - r[0]
+                val hPx = r[3] - r[1]
+                val a = toScreen(r[0], r[1])
+                val b = toScreen(r[2], r[3])
+                val frame = Path().apply {
+                    moveTo(a.x, a.y)
+                    lineTo(b.x, a.y)
+                    lineTo(b.x, b.y)
+                    lineTo(a.x, b.y)
+                    close()
+                }
+                drawPath(
+                    frame,
+                    Color.White.copy(alpha = 0.9f),
+                    style = Stroke(
+                        width = 3f,
+                        pathEffect = androidx.compose.ui.graphics.PathEffect
+                            .dashPathEffect(floatArrayOf(14f, 10f)),
+                    ),
+                )
+                signature.forEach { s ->
+                    drawInk(
+                        s.map { InkPoint(r[0] + it.x * wPx, r[1] + it.y * hPx) },
+                        false,
+                        android.graphics.Color.BLACK,
+                        this,
+                    )
+                }
+            }
         }
     }
 }
