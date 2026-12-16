@@ -106,6 +106,23 @@ fun createQuad(vertices: List<Point>): Quad {
     return Quad(sorted[0], sorted[1], sorted[2], sorted[3])
 }
 
+/**
+ * Live-analysis quad into normalized display coordinates. The quad arrives
+ * in mask space (sensor orientation); rotating it into display orientation
+ * swaps the frame axes on odd quarter-turns, so normalization must divide
+ * by the rotated size — otherwise the box stretches in landscape.
+ * [rotationDegrees] is one of 0, 90, 180, 270.
+ */
+fun Quad.toDisplayNormalized(segWidth: Int, segHeight: Int, rotationDegrees: Int): Quad {
+    val rotated = rotate90(rotationDegrees / 90, ImageSize(segWidth, segHeight))
+    val size = if ((rotationDegrees / 90) % 2 == 1) {
+        ImageSize(segHeight, segWidth)
+    } else {
+        ImageSize(segWidth, segHeight)
+    }
+    return rotated.scaledTo(size.width, size.height, 1.0, 1.0)
+}
+
 fun Quad.scaledTo(fromWidth: Double, fromHeight: Double, toWidth: Double, toHeight: Double): Quad {
     val scaleX = toWidth / fromWidth
     val scaleY = toHeight / fromHeight
