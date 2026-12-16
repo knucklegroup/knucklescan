@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.knucklescan.app.ui.components.RowIconButton
 import com.knucklescan.app.ui.components.SegmentedControl
+import com.knucklescan.app.export.parseTargetBytes
 import com.knucklescan.app.ui.icons.Check
 import com.knucklescan.app.ui.icons.Close
 import com.knucklescan.app.ui.icons.FileText
@@ -136,6 +137,42 @@ fun ExportScreen(
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            Text("Max file size (optional)", style = MaterialTheme.typography.labelMedium)
+            Text(
+                "Shrinks the output to fit under this size. Empty means original quality.",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                val target = options.targetBytes
+                var mega by remember(options.targetBytes) {
+                    mutableStateOf(target == null || target >= 1024 * 1024)
+                }
+                OutlinedTextField(
+                    value = target?.let {
+                        val v = if (mega) it.toDouble() / (1024 * 1024) else it.toDouble() / 1024
+                        if (v >= 100) v.toInt().toString() else v.toString()
+                    }.orEmpty(),
+                    onValueChange = { onChange(options.copy(targetBytes = parseTargetBytes(it, mega))) },
+                    placeholder = { Text(if (mega) "e.g. 5" else "e.g. 500") },
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.medium,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal,
+                    ),
+                    modifier = Modifier.weight(1f),
+                )
+                SegmentedControl(
+                    options = listOf("MB", "KB"),
+                    selected = if (mega) "MB" else "KB",
+                    label = { it },
+                    onSelect = { mega = it == "MB" },
                 )
             }
             Text("Options", style = MaterialTheme.typography.labelMedium)

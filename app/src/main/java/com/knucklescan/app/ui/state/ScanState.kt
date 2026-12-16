@@ -98,4 +98,6 @@ data class ExportOptions(
     val quality: Int = 100,
     /** Blank means no password; otherwise the PDF asks for it on open. */
     val password: String = "",
+    /** Shrink output to fit under this many bytes; null keeps full quality. */
+    val targetBytes: Long? = null,
 )

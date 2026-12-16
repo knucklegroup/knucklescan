@@ -1355,6 +1355,10 @@ fun ScanNav(modifier: Modifier = Modifier) {
                                     "Saved to ${folders.first { it.id == targetFolder }.name}"
                             }
                             autoSendRemote(exported)
+                            exporter.lastTargetNote?.let { note ->
+                                libraryNotice =
+                                    if (libraryNotice != null) "$libraryNotice · $note" else note
+                            }
                             // The batch stays intact after export: pages are
                             // only removed by explicit delete, slice, or the
                             // Clear action, so scans survive export, close,
