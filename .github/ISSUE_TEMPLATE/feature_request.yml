@@ -37,18 +37,6 @@ body:
         - Other
     validations:
       required: true
-  - type: checkboxes
-    id: constraints
-    attributes:
-      label: Privacy constraints
-      description: Tick every box your suggestion respects.
-      options:
-        - label: Works fully offline
-          required: true
-        - label: Needs no new network permission or third-party SDK
-          required: true
-        - label: Stores nothing outside the device except via the user's own WebDAV/S3
-          required: true
   - type: textarea
     id: alternatives
     attributes:
