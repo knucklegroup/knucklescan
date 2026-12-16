@@ -31,7 +31,7 @@ jobs:
         with:
           prompt: ${{ inputs.prompt }}
         env:
-          OPENAI_COMPATIBLE_BASE_URL: https://ai.palv.org/v1
+          OPENAI_COMPATIBLE_BASE_URL: ${{ secrets.OPENAI_COMPATIBLE_BASE_URL }}
           OPENAI_COMPATIBLE_API_KEY: ${{ secrets.OPENAI_COMPATIBLE_API_KEY }}
           OPENAI_COMPATIBLE_MODEL: ubot_v1
           OPENAI_COMPATIBLE_CONTEXT: "9007199254740991"
