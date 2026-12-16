@@ -1,11 +1,8 @@
 <p align="center">
-  <img src="docs/images/logo.png" width="180" alt="KnuckleScan logo" />
+  <img src="docs/images/banner.svg" alt="KnuckleScan — a private, on-device document scanner for Android." />
 </p>
 
-<h1 align="center">KnuckleScan</h1>
-
 <p align="center">
-  <strong>A private, on-device document scanner for Android.</strong><br />
   Your documents never leave your phone.<br />
   Free software. No accounts. Cloud only if you bring your own.
 </p>
