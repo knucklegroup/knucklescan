@@ -36,6 +36,10 @@ enum class ColorMode {
     COLOR,
     GRAYSCALE,
     BLACK_AND_WHITE,
+    /** Adobe-style whiteboard: bleached background, vivid marker ink. */
+    WHITEBOARD,
+    /** Brightens faint print and pencil without blowing out the page. */
+    LIGHT_TEXT,
 }
 
 fun enhanceCapturedImage(
@@ -46,7 +50,146 @@ fun enhanceCapturedImage(
         ColorMode.COLOR -> enhanceColorImage(img)
         ColorMode.GRAYSCALE -> enhanceGrayscaleImage(img)
         ColorMode.BLACK_AND_WHITE -> binarizeDocument(img, autoColorMode, maxPixels)
+        ColorMode.WHITEBOARD -> enhanceWhiteboardImage(img)
+        ColorMode.LIGHT_TEXT -> enhanceLightTextImage(img)
     }
+}
+
+/**
+ * Adobe-style whiteboard: white-balance, flatten the uneven board
+ * lighting by dividing through a blurred background estimate, stretch to
+ * full range, then pop the marker saturation. Background lands near white
+ * while ink keeps its hue.
+ */
+fun enhanceWhiteboardImage(bgr: Mat): Mat {
+    val balanced = analyzeWhiteBalance(bgr).gains.applyTo(bgr)
+    val flat = divideByBackground(balanced, 4)
+    balanced.release()
+    val normed = stretchChannelsP1P99(flat)
+    flat.release()
+    val vivid = boostWhiteboardSaturation(normed, 1.5)
+    normed.release()
+    return vivid
+}
+
+/**
+ * Faint print and pencil: even out the illumination around mid-gray instead
+ * of stretching the background to white (which would wash the text out),
+ * then stretch the result to full range and add a mild unsharp lift.
+ */
+fun enhanceLightTextImage(bgr: Mat): Mat {
+    val gray = Mat()
+    when (bgr.channels()) {
+        4 -> Imgproc.cvtColor(bgr, gray, Imgproc.COLOR_BGRA2GRAY)
+        3 -> Imgproc.cvtColor(bgr, gray, Imgproc.COLOR_BGR2GRAY)
+        else -> bgr.copyTo(gray)
+    }
+    val bg = smoothBackground(gray, 4)
+    val flat = Mat()
+    Core.subtract(gray, bg, flat, Mat(), CvType.CV_32F)
+    gray.release()
+    bg.release()
+    Core.add(flat, Scalar(128.0), flat)
+    val (pLow, pHigh) = percentiles(flat, 0.01, 0.99)
+    Core.subtract(flat, Scalar(pLow), flat)
+    Core.multiply(flat, Scalar(255.0 / (pHigh - pLow + 1e-6)), flat)
+    Core.min(flat, Scalar(255.0), flat)
+    Core.max(flat, Scalar(0.0), flat)
+    // Mild unsharp lift for thin strokes.
+    val blur = Mat()
+    Imgproc.GaussianBlur(flat, blur, Size(0.0, 0.0), 3.0)
+    Core.addWeighted(flat, 1.4, blur, -0.4, 0.0, flat)
+    blur.release()
+    Core.min(flat, Scalar(255.0), flat)
+    Core.max(flat, Scalar(0.0), flat)
+    val out8 = Mat()
+    flat.convertTo(out8, CvType.CV_8U)
+    flat.release()
+    val out = Mat()
+    Imgproc.cvtColor(out8, out, Imgproc.COLOR_GRAY2BGR)
+    out8.release()
+    return out
+}
+
+/**
+ * Illumination background estimated at low resolution, then upscaled.
+ * Smooth fields carry no high-frequency content, so this matches the
+ * full-res blur while skipping the huge kernels that dominate
+ * filter-switch time on large pages.
+ */
+private const val BG_ESTIMATE_PIXELS = 500_000.0
+
+private fun smoothBackground(src: Mat, divisor: Int): Mat {
+    val pixels = src.cols().toDouble() * src.rows()
+    val scale = sqrt(BG_ESTIMATE_PIXELS / pixels).coerceAtMost(1.0)
+    val small = Mat()
+    if (scale < 1.0) {
+        Imgproc.resize(src, small, Size(0.0, 0.0), scale, scale, Imgproc.INTER_AREA)
+    } else {
+        src.copyTo(small)
+    }
+    val maxDim = max(small.cols(), small.rows())
+    val k = (maxDim / divisor).coerceAtLeast(15) or 1
+    val bgSmall = Mat()
+    Imgproc.GaussianBlur(small, bgSmall, Size(k.toDouble(), k.toDouble()), 0.0)
+    small.release()
+    if (scale >= 1.0) return bgSmall
+    val bg = Mat()
+    Imgproc.resize(bgSmall, bg, src.size(), 0.0, 0.0, Imgproc.INTER_LINEAR)
+    bgSmall.release()
+    return bg
+}
+
+/** Per-channel divide through a blurred background estimate (flat-field). */
+private fun divideByBackground(bgr: Mat, divisor: Int): Mat {
+    val src = Mat()
+    bgr.convertTo(src, CvType.CV_32F)
+    val bg = smoothBackground(src, divisor)
+    // NOTE: Scalar.all — a single-arg Scalar only fills channel 0 and would
+    // zero out the G/R channels of this 3-channel image on multiply/min.
+    Core.add(bg, Scalar.all(1.0), bg)
+    val flat = Mat()
+    Core.divide(src, bg, flat)
+    src.release()
+    bg.release()
+    Core.multiply(flat, Scalar.all(255.0), flat)
+    Core.min(flat, Scalar.all(255.0), flat)
+    Core.max(flat, Scalar.all(0.0), flat)
+    val out = Mat()
+    flat.convertTo(out, CvType.CV_8U)
+    flat.release()
+    return out
+}
+
+/** Per-channel p1/p99 stretch to full range on an 8-bit BGR image. */
+private fun stretchChannelsP1P99(bgr: Mat): Mat {
+    val channels = ArrayList<Mat>(3)
+    val src = Mat()
+    if (bgr.channels() == 4) {
+        Imgproc.cvtColor(bgr, src, Imgproc.COLOR_BGRA2BGR)
+    } else {
+        bgr.copyTo(src)
+    }
+    Core.split(src, channels)
+    src.release()
+    val stretched = channels.map { ch ->
+        val f = Mat()
+        ch.convertTo(f, CvType.CV_32F)
+        ch.release()
+        val (pLow, pHigh) = percentiles(f, 0.01, 0.99)
+        Core.subtract(f, Scalar(pLow), f)
+        Core.multiply(f, Scalar(255.0 / (pHigh - pLow + 1e-6)), f)
+        Core.min(f, Scalar(255.0), f)
+        Core.max(f, Scalar(0.0), f)
+        val out = Mat()
+        f.convertTo(out, CvType.CV_8U)
+        f.release()
+        out
+    }
+    val merged = Mat()
+    Core.merge(stretched, merged)
+    releaseAll(stretched)
+    return merged
 }
 
 fun enhanceColorImage(bgr: Mat, enableWhiteBalance: Boolean = true): Mat {
