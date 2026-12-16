@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -49,6 +50,7 @@ import com.knucklescan.app.ui.components.EmptyState
 import com.knucklescan.app.ui.components.PrimaryButton
 import com.knucklescan.app.ui.components.SectionTitle
 import com.knucklescan.app.ui.icons.Delete
+import com.knucklescan.app.ui.icons.Split
 import com.knucklescan.app.ui.state.describe
 
 // Batch screen: pages as draggable thumbnail blocks in capture order.
@@ -60,6 +62,7 @@ fun PagesScreen(
     loadThumb: suspend (PageMeta) -> Bitmap?,
     onSelect: (Long) -> Unit,
     onDelete: (Long) -> Unit,
+    onSlice: (Long) -> Unit,
     onMove: (Long, Int) -> Unit,
     onExport: () -> Unit,
     modifier: Modifier = Modifier,
@@ -142,6 +145,7 @@ fun PagesScreen(
                                 index = index,
                                 loadThumb = loadThumb,
                                 onDelete = { onDelete(page.id) },
+                                onSlice = { onSlice(page.id) },
                             )
                         }
                     }
@@ -160,6 +164,7 @@ private fun PageThumb(
     index: Int,
     loadThumb: suspend (PageMeta) -> Bitmap?,
     onDelete: () -> Unit,
+    onSlice: () -> Unit,
 ) {
     var thumb by remember(page.fileName) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
     LaunchedEffect(page.fileName) {
@@ -193,15 +198,27 @@ private fun PageThumb(
                 .background(Color.Black.copy(alpha = 0.6f), MaterialTheme.shapes.small)
                 .padding(horizontal = 6.dp, vertical = 2.dp),
         )
-        IconButton(
-            onClick = onDelete,
+        Row(
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(2.dp)
-                .background(Color.Black.copy(alpha = 0.6f), CircleShape)
-                .size(32.dp),
+                .padding(2.dp),
         ) {
-            Icon(Delete, contentDescription = "Delete page", tint = Color.White)
+            IconButton(
+                onClick = onSlice,
+                modifier = Modifier
+                    .background(Color.Black.copy(alpha = 0.6f), CircleShape)
+                    .size(32.dp),
+            ) {
+                Icon(Split, contentDescription = "Slice page", tint = Color.White)
+            }
+            IconButton(
+                onClick = onDelete,
+                modifier = Modifier
+                    .background(Color.Black.copy(alpha = 0.6f), CircleShape)
+                    .size(32.dp),
+            ) {
+                Icon(Delete, contentDescription = "Delete page", tint = Color.White)
+            }
         }
     }
     Text(

@@ -29,6 +29,16 @@ fun BatchState.remove(id: Long): BatchState {
 fun BatchState.update(id: Long, transform: (PageMeta) -> PageMeta): BatchState =
     copy(pages = pages.map { if (it.id == id) transform(it) else it })
 
+/** Replaces one page with its two sliced halves, keeping batch order. */
+fun BatchState.slice(id: Long, first: PageMeta, second: PageMeta): BatchState {
+    val index = pages.indexOfFirst { it.id == id }
+    if (index < 0) return this
+    val reordered = pages.toMutableList()
+    reordered[index] = first
+    reordered.add(index + 1, second)
+    return copy(pages = reordered, selectedId = first.id)
+}
+
 /** Moves a page earlier/later in the batch; edges stay put. */
 fun BatchState.move(id: Long, delta: Int): BatchState {
     val from = pages.indexOfFirst { it.id == id }

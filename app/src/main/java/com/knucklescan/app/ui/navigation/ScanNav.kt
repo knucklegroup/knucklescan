@@ -65,6 +65,7 @@ import com.knucklescan.app.ui.screens.DiffScreen
 import com.knucklescan.app.data.RemoteStore
 import com.knucklescan.app.ui.screens.PreviewPage
 import com.knucklescan.app.ui.screens.RemoteScreen
+import com.knucklescan.app.ui.screens.SliceScreen
 import com.knucklescan.app.ui.screens.RulesScreen
 import com.knucklescan.scanner.intel.diffWords
 import com.knucklescan.scanner.intel.suggestName
@@ -88,6 +89,7 @@ import com.knucklescan.app.ui.state.colorMode
 import com.knucklescan.app.ui.state.describe
 import com.knucklescan.app.ui.state.move
 import com.knucklescan.app.ui.state.remove
+import com.knucklescan.app.ui.state.slice
 import com.knucklescan.app.ui.state.update
 import com.knucklescan.scanner.ColorMode
 import com.knucklescan.scanner.DocType
@@ -210,6 +212,9 @@ fun ScanNav(modifier: Modifier = Modifier) {
     var cropBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     var previewId by remember { mutableStateOf<Long?>(null) }
     var previewRefresh by remember { mutableStateOf(0) }
+    var slicingId by remember { mutableStateOf<Long?>(null) }
+    var sliceBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var sliceNotice by remember { mutableStateOf<String?>(null) }
     var exporting by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var exportError by remember { mutableStateOf<String?>(null) }
@@ -265,6 +270,11 @@ fun ScanNav(modifier: Modifier = Modifier) {
         val shown = previewNotice ?: return@LaunchedEffect
         delay(NOTICE_MS)
         if (previewNotice == shown) previewNotice = null
+    }
+    LaunchedEffect(sliceNotice) {
+        val shown = sliceNotice ?: return@LaunchedEffect
+        delay(NOTICE_MS)
+        if (sliceNotice == shown) sliceNotice = null
     }
 
     val syncStatus = when {
@@ -539,6 +549,24 @@ fun ScanNav(modifier: Modifier = Modifier) {
         }
     }
 
+    // Decodes the processed page file for the slice editor, off the main thread.
+    LaunchedEffect(slicingId) {
+        sliceBitmap?.recycle()
+        sliceBitmap = null
+        val meta = batch.pages.firstOrNull { it.id == slicingId }
+        if (meta != null) {
+            sliceBitmap = withContext(Dispatchers.IO) {
+                try {
+                    val bytes = pageStore.loadPageBytes(meta.fileName)
+                    android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                } catch (_: Exception) {
+                    null
+                }
+            }
+            if (sliceBitmap == null) sliceNotice = "Slice failed: page missing"
+        }
+    }
+
     // Decodes one processed page for the preview pager, off the main thread.
     suspend fun loadPreviewBitmap(meta: com.knucklescan.app.data.PageMeta): android.graphics.Bitmap? =
         withContext(Dispatchers.IO) {
@@ -723,6 +751,103 @@ fun ScanNav(modifier: Modifier = Modifier) {
                 previewRefresh++
             } catch (e: Exception) {
                 previewNotice = "Deskew failed: ${e.message}"
+            } finally {
+                capturing = false
+            }
+        }
+    }
+
+    /**
+     * Slices one page into two along a vertical (left/right) or horizontal
+     * (top/bottom) cut. The halves are already-processed pixels, so each new
+     * page keeps the look with a full-frame quad and a neutral document type
+     * instead of stacking another enhancement pass on reprocess.
+     */
+    fun slicePage(id: Long, vertical: Boolean, ratio: Float) {
+        val meta = batch.pages.firstOrNull { it.id == id } ?: return
+        if (capturing) return
+        capturing = true
+        sliceNotice = null
+        scope.launch {
+            try {
+                val bytes = withContext(Dispatchers.IO) { pageStore.loadPageBytes(meta.fileName) }
+                val src = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                    ?: throw IllegalStateException("Page missing")
+                try {
+                    val cut = ratio.coerceIn(0.15f, 0.85f)
+                    val (firstBmp, secondBmp) = if (vertical) {
+                        val x = (src.width * cut).toInt().coerceIn(8, src.width - 8)
+                        android.graphics.Bitmap.createBitmap(src, 0, 0, x, src.height) to
+                            android.graphics.Bitmap.createBitmap(src, x, 0, src.width - x, src.height)
+                    } else {
+                        val y = (src.height * cut).toInt().coerceIn(8, src.height - 8)
+                        android.graphics.Bitmap.createBitmap(src, 0, 0, src.width, y) to
+                            android.graphics.Bitmap.createBitmap(src, 0, y, src.width, src.height - y)
+                    }
+                    try {
+                        val taken = batch.pages.map { it.id }.toSet()
+                        var firstId = System.currentTimeMillis()
+                        while (firstId in taken) firstId++
+                        var secondId = firstId + 1
+                        while (secondId in taken) secondId++
+                        // Pages always stay lossless; sources match capture at 90.
+                        suspend fun saveHalf(bmp: android.graphics.Bitmap, newId: Long): PageMeta =
+                            withContext(Dispatchers.IO) {
+                                val pageBytes = java.io.ByteArrayOutputStream().use { bos ->
+                                    if (meta.png) {
+                                        bmp.compress(
+                                            android.graphics.Bitmap.CompressFormat.PNG,
+                                            100,
+                                            bos,
+                                        )
+                                    } else {
+                                        bmp.compress(
+                                            android.graphics.Bitmap.CompressFormat.JPEG,
+                                            100,
+                                            bos,
+                                        )
+                                    }
+                                    bos.toByteArray()
+                                }
+                                val fileName = pageStore.savePage(newId, pageBytes, meta.png)
+                                val sourceBytes = java.io.ByteArrayOutputStream().use { bos ->
+                                    bmp.compress(
+                                        android.graphics.Bitmap.CompressFormat.JPEG,
+                                        90,
+                                        bos,
+                                    )
+                                    bos.toByteArray()
+                                }
+                                val sourceName = pageStore.saveSource(newId, sourceBytes)
+                                PageMeta(
+                                    newId,
+                                    fileName,
+                                    sourceName,
+                                    meta.colorMode,
+                                    meta.autoMode,
+                                    0,
+                                    null,
+                                    meta.png,
+                                    meta.deskew,
+                                    docType = DocType.DOCUMENT.name,
+                                )
+                            }
+                        val first = saveHalf(firstBmp, firstId)
+                        val second = saveHalf(secondBmp, secondId)
+                        withContext(Dispatchers.IO) { pageStore.delete(meta) }
+                        batch = batch.slice(id, first, second)
+                        slicingId = null
+                        previewId = first.id
+                        previewRefresh++
+                    } finally {
+                        firstBmp.recycle()
+                        secondBmp.recycle()
+                    }
+                } finally {
+                    src.recycle()
+                }
+            } catch (e: Exception) {
+                sliceNotice = "Slice failed: ${e.message}"
             } finally {
                 capturing = false
             }
@@ -1014,7 +1139,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
     // Full-screen steps own the display: no tab bar over crop, preview,
     // export, or settings.
     val fullscreen = croppingId != null || previewId != null || exporting || showSettings || showRules ||
-        diffIds != null || translationDoc != null || showRemote || summaryDoc != null
+        diffIds != null || translationDoc != null || showRemote || summaryDoc != null || slicingId != null
     Scaffold(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.background,
@@ -1057,6 +1182,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
         val screenModifier = Modifier.padding(padding)
         val cropping = batch.pages.firstOrNull { it.id == croppingId }
         val previewing = batch.pages.firstOrNull { it.id == previewId }
+        val slicing = batch.pages.firstOrNull { it.id == slicingId }
         when {
             summaryDoc != null -> TranslationScreen(
                 title = summaryDoc?.first ?: "Summary",
@@ -1263,6 +1389,14 @@ fun ScanNav(modifier: Modifier = Modifier) {
                 },
                 modifier = screenModifier,
             )
+            slicing != null -> SliceScreen(
+                bitmap = sliceBitmap,
+                busy = capturing,
+                notice = sliceNotice,
+                onConfirm = { vertical, ratio -> slicePage(slicing.id, vertical, ratio) },
+                onBack = { slicingId = null },
+                modifier = screenModifier,
+            )
             previewing != null -> PagePreviewScreen(
                 pages = batch.pages.mapIndexed { i, meta ->
                     PreviewPage(
@@ -1359,6 +1493,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
                     pages = batch.pages,
                     loadThumb = ::loadThumbBitmap,
                     onSelect = { previewId = it },
+                    onSlice = { slicingId = it },
                     onDelete = { id ->
                         batch.pages.firstOrNull { it.id == id }?.let { meta ->
                             scope.launch(Dispatchers.IO) { pageStore.delete(meta) }
