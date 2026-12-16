@@ -90,12 +90,16 @@ class ScanFlow(
                     rotate(resizeForMaxPixels(bgr, maxPixels(color).toDouble()), 0)
                 }
                 val enhanced = applyDocType(extracted, docType)
-                // A spread becomes two full-frame halves; the whole-spread quad
-                // no longer maps to either, so halves reprocess from full frame.
+                // A spread becomes two halves; each half keeps the whole-spread
+                // quad so deskew, filter, rotate, and adjust re-extract the
+                // same perspective-corrected spread before re-splitting.
                 val halves = if (spread) {
                     val (left, right) = splitSpread(enhanced)
                     enhanced.release()
-                    listOf(Triple(left, null, 0), Triple(right, null, 1))
+                    val spreadNorm = quadPx
+                        ?.scaledTo(source.width.toDouble(), source.height.toDouble(), 1.0, 1.0)
+                        ?.normalized()
+                    listOf(Triple(left, spreadNorm, 0), Triple(right, spreadNorm, 1))
                 } else {
                     listOf(Triple(
                         enhanced,
