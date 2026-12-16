@@ -123,6 +123,36 @@ fun Quad.toDisplayNormalized(segWidth: Int, segHeight: Int, rotationDegrees: Int
     return rotated.scaledTo(size.width, size.height, 1.0, 1.0)
 }
 
+/**
+ * Detection corners into canvas pixels. Fill (cover) scales the frame so it
+ * covers the canvas and crops the overflow; fit scales so the whole frame
+ * stays visible and letterboxes the rest. Same transform the preview
+ * applies, so the box never drifts from the picture — including a sideways
+ * phone inside a portrait-locked activity.
+ */
+fun mapQuadToCanvas(
+    quad: Quad,
+    frameAspect: Float?,
+    canvasWidth: Double,
+    canvasHeight: Double,
+    fill: Boolean = true,
+): List<Point> {
+    val corners = listOf(quad.topLeft, quad.topRight, quad.bottomRight, quad.bottomLeft)
+    if (frameAspect == null) {
+        return corners.map { Point(it.x * canvasWidth, it.y * canvasHeight) }
+    }
+    val scale = if (fill) {
+        maxOf(canvasWidth / frameAspect, canvasHeight)
+    } else {
+        minOf(canvasWidth / frameAspect, canvasHeight)
+    }
+    val offsetX = (canvasWidth - frameAspect * scale) / 2.0
+    val offsetY = (canvasHeight - scale) / 2.0
+    return corners.map {
+        Point(it.x * frameAspect * scale + offsetX, it.y * scale + offsetY)
+    }
+}
+
 fun Quad.scaledTo(fromWidth: Double, fromHeight: Double, toWidth: Double, toHeight: Double): Quad {
     val scaleX = toWidth / fromWidth
     val scaleY = toHeight / fromHeight

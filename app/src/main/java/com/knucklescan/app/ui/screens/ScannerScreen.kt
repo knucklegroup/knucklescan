@@ -47,6 +47,7 @@ import com.knucklescan.scanner.ColorMode
 import com.knucklescan.scanner.DocType
 import com.knucklescan.scanner.Quad
 import com.knucklescan.scanner.label
+import com.knucklescan.scanner.mapQuadToCanvas
 
 // Full-bleed camera: preview fills the screen, controls float over it.
 // Top corners hold close and next; the ring shutter floats above a bottom
@@ -81,6 +82,7 @@ fun ScannerScreen(
     bookSpread: Boolean = false,
     onBookSpreadChange: (Boolean) -> Unit = {},
     contentRotation: Float = 0f,
+    sidewaysHeld: Boolean = false,
     onCapture: () -> Unit,
     onNext: () -> Unit,
     onFlip: () -> Unit,
@@ -108,6 +110,8 @@ fun ScannerScreen(
     }
 
     Box(modifier.fillMaxSize().background(Color.Black)) {
+        // Sideways-held phones see the preview fitted, not cropped: the
+        // overlay must use the same fit transform or the box drifts.
         if (hasPermission) {
             cameraView(Modifier.fillMaxSize())
             // Double-tap to capture. Never consumes, so tap-to-focus keeps working.
@@ -119,20 +123,23 @@ fun ScannerScreen(
             // would double-draw over them.
             val spreadMode = docType == DocType.BOOK && bookSpread
             if (!spreadMode) {
-                quad?.let { detected -> QuadOverlay(detected, frameAspect, Modifier.fillMaxSize()) }
+                quad?.let { detected ->
+                    QuadOverlay(detected, frameAspect, fill = !sidewaysHeld, modifier = Modifier.fillMaxSize())
+                }
             }
             if (guides) GuidesOverlay(Modifier.fillMaxSize())
             if (spreadMode) {
-                SpreadOverlay(liveQuad = quad, frameAspect = frameAspect, modifier = Modifier.fillMaxSize())
+                SpreadOverlay(
+                    liveQuad = quad,
+                    frameAspect = frameAspect,
+                    fill = !sidewaysHeld,
+                    modifier = Modifier.fillMaxSize(),
+                )
             }
         }
         // Top block stacks controls and status so the notice always sits
         // directly under the bar instead of floating at a fixed offset that
-        // can collide with the preset pager on short landscape screens.
-        // Book spreads want a sideways phone; the UI itself never flips, so
-        // say so instead of rotating anything away from its locked position.
-        val phys = ((contentRotation % 360f) + 360f) % 360f
-        val sidewaysHeld = (phys > 45f && phys < 135f) || (phys > 225f && phys < 315f)
+        // can collide with the preset pager on short screens.
         Column(
             Modifier.align(Alignment.TopCenter).fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -175,8 +182,6 @@ fun ScannerScreen(
                     notice != null -> notice
                     capturing -> "Processing…"
                     quad != null -> "Document found"
-                    docType == DocType.BOOK && bookSpread && !sidewaysHeld ->
-                        "Hold your phone sideways to scan the spread"
                     docType == DocType.BOOK && bookSpread -> "Align the spine with the dotted line"
                     else -> "Point at a document"
                 },
@@ -365,7 +370,12 @@ private fun ShutterButton(onClick: () -> Unit, enabled: Boolean, compact: Boolea
  * the full frame halved when nothing is detected yet.
  */
 @Composable
-private fun SpreadOverlay(liveQuad: Quad?, frameAspect: Float?, modifier: Modifier = Modifier) {
+private fun SpreadOverlay(
+    liveQuad: Quad?,
+    frameAspect: Float?,
+    fill: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
     Canvas(modifier) {
         val white = Color.White
         // Half-frames leave the spine side open: a solid middle edge would
@@ -376,17 +386,26 @@ private fun SpreadOverlay(liveQuad: Quad?, frameAspect: Float?, modifier: Modifi
             drawLine(white, c, d, strokeWidth = 4f)
         }
         // Persistent binder guide: full-height dotted center line, drawn
-        // before the live boxes so it reads as one unbroken guide.
+        // before the live boxes so it reads as one unbroken guide. A dark
+        // underlay keeps it visible on white paper as well as dark scenes.
         val midX = size.width / 2f
+        val dashes = PathEffect.dashPathEffect(floatArrayOf(48f, 32f))
         drawLine(
-            color = white.copy(alpha = 0.85f),
+            color = Color.Black.copy(alpha = 0.55f),
+            start = Offset(midX, 0f),
+            end = Offset(midX, size.height),
+            strokeWidth = 11f,
+            pathEffect = dashes,
+        )
+        drawLine(
+            color = white.copy(alpha = 0.9f),
             start = Offset(midX, 0f),
             end = Offset(midX, size.height),
             strokeWidth = 5f,
-            pathEffect = PathEffect.dashPathEffect(floatArrayOf(48f, 32f)),
+            pathEffect = dashes,
         )
         if (liveQuad != null) {
-            val pts = mapFramePoints(liveQuad, frameAspect, size.width, size.height)
+            val pts = mapQuad(liveQuad, frameAspect, fill, size.width, size.height)
             val top = (pts[0] + pts[1]) / 2f
             val bottom = (pts[3] + pts[2]) / 2f
             half(bottom, pts[3], pts[0], top)
@@ -400,20 +419,10 @@ private fun SpreadOverlay(liveQuad: Quad?, frameAspect: Float?, modifier: Modifi
     }
 }
 
-/** Detection corners into canvas pixels through the preview crop transform. */
-private fun mapFramePoints(quad: Quad, frameAspect: Float?, w: Float, h: Float): List<Offset> {
-    val corners = listOf(quad.topLeft, quad.topRight, quad.bottomRight, quad.bottomLeft)
-    return if (frameAspect != null) {
-        val scale = maxOf(w / frameAspect, h)
-        val offsetX = (w - frameAspect * scale) / 2f
-        val offsetY = (h - scale) / 2f
-        corners.map {
-            Offset((it.x * frameAspect * scale + offsetX).toFloat(), (it.y * scale + offsetY).toFloat())
-        }
-    } else {
-        corners.map { Offset((it.x * w).toFloat(), (it.y * h).toFloat()) }
-    }
-}
+/** Detection corners into canvas pixels through the shared preview transform. */
+private fun mapQuad(quad: Quad, frameAspect: Float?, fill: Boolean, w: Float, h: Float): List<Offset> =
+    mapQuadToCanvas(quad, frameAspect, w.toDouble(), h.toDouble(), fill)
+        .map { Offset(it.x.toFloat(), it.y.toFloat()) }
 
 /** Rule-of-thirds alignment guides. */
 @Composable
@@ -435,9 +444,14 @@ private fun GuidesOverlay(modifier: Modifier = Modifier) {
  * instead of a naive stretch; otherwise the border visibly drifts.
  */
 @Composable
-private fun QuadOverlay(quad: Quad, frameAspect: Float?, modifier: Modifier = Modifier) {
+private fun QuadOverlay(
+    quad: Quad,
+    frameAspect: Float?,
+    fill: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
     Canvas(modifier) {
-        val pts = mapFramePoints(quad, frameAspect, size.width, size.height)
+        val pts = mapQuad(quad, frameAspect, fill, size.width, size.height)
         val scrim = androidx.compose.ui.graphics.Path().apply {
             fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd
             moveTo(0f, 0f); lineTo(size.width, 0f); lineTo(size.width, size.height); lineTo(0f, size.height); close()
