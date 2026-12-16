@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/banner.svg" alt="KnuckleScan — a private, on-device document scanner for Android." />
+  <img src="docs/images/knucklescan-banner.svg" alt="KnuckleScan — a private, on-device document scanner for Android." />
 </p>
 
 <p align="center">
