@@ -436,6 +436,105 @@ fun ScanNav(modifier: Modifier = Modifier) {
         }
     }
 
+    /** Renders saved PDF pages to bitmaps, capped for phone memory. */
+    fun renderPdfForModify(doc: DocMeta): List<android.graphics.Bitmap> {
+        val out = ArrayList<android.graphics.Bitmap>()
+        val fd = context.contentResolver.openFileDescriptor(Uri.parse(doc.uri), "r")
+            ?: throw IllegalStateException("Cannot read file")
+        try {
+            val renderer = android.graphics.pdf.PdfRenderer(fd)
+            try {
+                val count = renderer.pageCount.coerceAtMost(50)
+                for (i in 0 until count) {
+                    val page = renderer.openPage(i)
+                    try {
+                        val scale =
+                            (2000f / maxOf(page.width, page.height)).coerceAtMost(1f)
+                        val w = (page.width * scale).toInt().coerceAtLeast(1)
+                        val h = (page.height * scale).toInt().coerceAtLeast(1)
+                        val bmp = android.graphics.Bitmap.createBitmap(
+                            w, h, android.graphics.Bitmap.Config.ARGB_8888,
+                        )
+                        bmp.eraseColor(0xFFFFFFFF.toInt())
+                        page.render(
+                            bmp, null, null,
+                            android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY,
+                        )
+                        out += bmp
+                    } finally {
+                        page.close()
+                    }
+                }
+            } finally {
+                renderer.close()
+            }
+        } finally {
+            fd.close()
+        }
+        if (out.isEmpty()) throw IllegalStateException("Empty document")
+        return out
+    }
+
+    /**
+     * Reopens a saved library document as editable batch pages: each PDF
+     * page (or image) is rasterized and appended to the batch as a
+     * full-frame page, so adjust, filter, rotate, and slice all apply.
+     */
+    fun modifyDoc(id: Long) {
+        val doc = docs.firstOrNull { it.id == id } ?: return
+        if (capturing) return
+        capturing = true
+        scope.launch {
+            try {
+                val bitmaps = withContext(Dispatchers.IO) {
+                    if (doc.isPdf) {
+                        renderPdfForModify(doc)
+                    } else {
+                        val bytes = context.contentResolver
+                            .openInputStream(Uri.parse(doc.uri))?.use { it.readBytes() }
+                            ?: throw IllegalStateException("Cannot read file")
+                        listOf(
+                            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                                ?: throw IllegalStateException("Cannot decode image"),
+                        )
+                    }
+                }
+                try {
+                    val taken = batch.pages.map { it.id }.toSet()
+                    var nextId = System.currentTimeMillis()
+                    val metas = withContext(Dispatchers.IO) {
+                        bitmaps.map { bmp ->
+                            while (nextId in taken) nextId++
+                            val useId = nextId++
+                            val pageBytes = java.io.ByteArrayOutputStream().use { bos ->
+                                bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 100, bos)
+                                bos.toByteArray()
+                            }
+                            val fileName = pageStore.savePage(useId, pageBytes, false)
+                            val sourceBytes = java.io.ByteArrayOutputStream().use { bos ->
+                                bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, bos)
+                                bos.toByteArray()
+                            }
+                            val sourceName = pageStore.saveSource(useId, sourceBytes)
+                            PageMeta(
+                                useId, fileName, sourceName, "COLOR", "COLOR", 0, null,
+                                false, true, docType = DocType.DOCUMENT.name,
+                            )
+                        }
+                    }
+                    metas.forEach { batch = batch.add(it) }
+                    tab = Tab.Pages
+                } finally {
+                    bitmaps.forEach { it.recycle() }
+                }
+            } catch (e: Exception) {
+                libraryNotice = "Modify failed: ${e.message}"
+            } finally {
+                capturing = false
+            }
+        }
+    }
+
     /** Auto-sends fresh exports when the remote switch is on. */
     suspend fun autoSendRemote(exported: List<DocMeta>) = withContext(Dispatchers.IO) {
         if (!remote.autoSend) return@withContext
@@ -1714,6 +1813,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
                         }
                     },
                     onPrintDoc = { printDoc(it) },
+                    onModify = { modifyDoc(it) },
                     onMergeFolder = { mergeFolder(it) },
                     onSplit = { id, spec -> splitDoc(id, spec) },
                     onCompare = { a, b -> diffIds = a to b },
