@@ -37,6 +37,7 @@ import com.knucklescan.app.ui.icons.Check
 import com.knucklescan.app.ui.icons.Close
 import com.knucklescan.app.ui.icons.FileText
 import com.knucklescan.app.ui.icons.Image
+import com.knucklescan.app.ui.icons.Printer
 import com.knucklescan.app.ui.state.ExportFormat
 import com.knucklescan.app.ui.state.ExportOptions
 
@@ -53,6 +54,8 @@ fun ExportScreen(
     onUseSuggestion: () -> Unit,
     onChange: (ExportOptions) -> Unit,
     onSave: () -> Unit,
+    onPrint: () -> Unit,
+    printing: Boolean = false,
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -70,6 +73,9 @@ fun ExportScreen(
                 style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.weight(1f).padding(start = 8.dp),
             )
+            if (!saving && !printing) {
+                RowIconButton(Printer, "Print pages", onPrint)
+            }
             RowIconButton(Check, "Save export", onSave)
         }
         Column(

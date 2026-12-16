@@ -669,6 +669,42 @@ val Split: ImageVector by lazy {
     }.build()
 }
 
+/** Printer; print documents. Original paths in the Iconoir stroke style (MIT file). */
+val Printer: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "Printer",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f,
+    ).apply {
+        addPath(
+            pathData = addPathNodes("M9 8V4h6v4"),
+            fill = null,
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 1.5f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+        )
+        addPath(
+            pathData = addPathNodes("M5 8h14v7H5z"),
+            fill = null,
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 1.5f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+        )
+        addPath(
+            pathData = addPathNodes("M9 15h6v5H9z"),
+            fill = null,
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 1.5f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+        )
+    }.build()
+}
+
 /** Pencil; ink annotation. Iconoir `edit-pencil.svg` (MIT). */
 val Pen: ImageVector by lazy {
     ImageVector.Builder(

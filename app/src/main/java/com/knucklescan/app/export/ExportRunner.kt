@@ -241,6 +241,27 @@ class ExportRunner(
         }
     }
 
+    /**
+     * Builds PDF bytes without touching the library: the print path.
+     * Skips OCR (no text layer needed on paper) and consumes the bitmaps.
+     */
+    suspend fun buildPdfBytes(sources: List<Bitmap>, options: ExportOptions): ByteArray =
+        withContext(Dispatchers.Default) {
+            require(sources.isNotEmpty()) { "No pages to print" }
+            val maxWidth = pdfMaxWidth(options.quality)
+            val pages = sources.map { source ->
+                val bitmap = downscaleToWidth(source, maxWidth)
+                if (bitmap !== source) source.recycle()
+                PdfPage(bitmap, emptyList())
+            }
+            try {
+                PdfExporter.export(pages, false)
+            } finally {
+                pages.forEach { it.bitmap.recycle() }
+                sources.forEach { s -> if (pages.none { it.bitmap === s }) s.recycle() }
+            }
+        }
+
     /** Shrinks a page bitmap to the quality tier width, or returns it as-is. */
     private fun downscaleToWidth(source: Bitmap, maxWidth: Int): Bitmap {
         if (source.width <= maxWidth) return source

@@ -219,6 +219,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
     var sliceNotice by remember { mutableStateOf<String?>(null) }
     var exporting by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
+    var printing by remember { mutableStateOf(false) }
     var exportError by remember { mutableStateOf<String?>(null) }
     var exportOptions by remember {
         mutableStateOf(
@@ -366,6 +367,71 @@ fun ScanNav(modifier: Modifier = Modifier) {
                 libraryNotice = "Send failed: ${e.message}"
             } finally {
                 remoteBusy = false
+            }
+        }
+    }
+
+    /** Prints the current batch through the system print dialog, on-device. */
+    fun printBatch() {
+        if (printing || saving || batch.pages.isEmpty()) return
+        printing = true
+        exportError = null
+        scope.launch {
+            try {
+                val bitmaps = withContext(Dispatchers.IO) {
+                    val decoded = ArrayList<android.graphics.Bitmap>()
+                    try {
+                        for (meta in batch.pages) {
+                            val bytes = pageStore.loadPageBytes(meta.fileName)
+                            decoded += android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                                ?: throw IllegalStateException("Decode failed for ${meta.fileName}")
+                        }
+                        decoded
+                    } catch (e: Exception) {
+                        decoded.forEach { it.recycle() }
+                        throw e
+                    }
+                }
+                val pdf = exporter.buildPdfBytes(bitmaps, exportOptions)
+                val name = exportOptions.fileName.ifBlank { "scan" }
+                com.knucklescan.app.print.DocPrinter.printPdf(context, name, pdf)
+            } catch (e: Exception) {
+                exportError = "Print failed: ${e.message}"
+            } finally {
+                printing = false
+            }
+        }
+    }
+
+    /** Prints one saved library document through the system print dialog. */
+    fun printDoc(id: Long) {
+        val doc = docs.firstOrNull { it.id == id } ?: return
+        if (printing) return
+        printing = true
+        scope.launch {
+            try {
+                if (doc.isPdf) {
+                    val bytes = withContext(Dispatchers.IO) {
+                        context.contentResolver.openInputStream(Uri.parse(doc.uri))?.use { it.readBytes() }
+                    } ?: throw IllegalStateException("Cannot read file")
+                    com.knucklescan.app.print.DocPrinter.printPdf(context, doc.name, bytes)
+                } else {
+                    val bitmap = withContext(Dispatchers.IO) {
+                        val bytes = context.contentResolver.openInputStream(Uri.parse(doc.uri))?.use { it.readBytes() }
+                            ?: throw IllegalStateException("Cannot read file")
+                        android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                            ?: throw IllegalStateException("Cannot decode image")
+                    }
+                    val pdf = exporter.buildPdfBytes(
+                        listOf(bitmap),
+                        exportOptions.copy(quality = 100),
+                    )
+                    com.knucklescan.app.print.DocPrinter.printPdf(context, doc.name, pdf)
+                }
+            } catch (e: Exception) {
+                libraryNotice = "Print failed: ${e.message}"
+            } finally {
+                printing = false
             }
         }
     }
@@ -1358,6 +1424,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
                 pageCount = batch.count,
                 saving = saving,
                 error = exportError,
+                printing = printing,
                 suggestion = nameSuggestion,
                 onUseSuggestion = {
                     nameSuggestion?.let { exportOptions = exportOptions.copy(fileName = it) }
@@ -1399,6 +1466,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
                         }
                     }
                 },
+                onPrint = { printBatch() },
                 onCancel = { exporting = false },
                 modifier = screenModifier,
             )
@@ -1645,6 +1713,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
                             refreshLibrary()
                         }
                     },
+                    onPrintDoc = { printDoc(it) },
                     onMergeFolder = { mergeFolder(it) },
                     onSplit = { id, spec -> splitDoc(id, spec) },
                     onCompare = { a, b -> diffIds = a to b },

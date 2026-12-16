@@ -72,6 +72,7 @@ import com.knucklescan.app.ui.icons.List
 import com.knucklescan.app.ui.icons.Merge
 import com.knucklescan.app.ui.icons.Next
 import com.knucklescan.app.ui.icons.Pen
+import com.knucklescan.app.ui.icons.Printer
 import com.knucklescan.app.ui.icons.Split
 import com.knucklescan.app.ui.icons.Plus
 import com.knucklescan.app.ui.icons.Close
@@ -216,6 +217,7 @@ fun LibraryScreen(
     onMove: (Long, Long?) -> Unit,
     onSetTags: (Long, List<String>) -> Unit,
     onRename: (Long, String) -> Unit,
+    onPrintDoc: (Long) -> Unit,
     onMergeFolder: (Long) -> Unit,
     onSplit: (Long, String) -> Unit,
     onCompare: (Long, Long) -> Unit,
@@ -426,6 +428,7 @@ fun LibraryScreen(
             onMoveDoc = { moveDocId = it },
             onEditTags = { tagDocId = it },
             onRenameDoc = { renameDocId = it },
+            onPrintDoc = onPrintDoc,
             onSplit = { splitDocId = it },
             onCompare = { compareSource = it },
             onTranslate = { translateDocId = it },
@@ -784,6 +787,7 @@ private fun DocCard(
     onMove: () -> Unit,
     onEditTags: () -> Unit,
     onRename: () -> Unit,
+    onPrint: () -> Unit,
     onSplit: (() -> Unit)?,
     onCompare: (() -> Unit)?,
     onTranslate: (() -> Unit)?,
@@ -821,6 +825,7 @@ private fun DocCard(
             Spacer(Modifier.weight(1f))
             RowIconButton(Tag, "Edit tags", onEditTags)
             RowIconButton(Pen, "Rename", onRename)
+            RowIconButton(Printer, "Print", onPrint)
             if (onSplit != null) {
                 RowIconButton(Split, "Split pages out", onSplit)
             }
@@ -932,6 +937,7 @@ private fun LazyGridScope.DocsSection(
     onMoveDoc: (Long) -> Unit,
     onEditTags: (Long) -> Unit,
     onRenameDoc: (Long) -> Unit,
+    onPrintDoc: (Long) -> Unit,
     onSplit: (Long) -> Unit,
     onCompare: (Long) -> Unit,
     onTranslate: (Long) -> Unit,
@@ -952,6 +958,7 @@ private fun LazyGridScope.DocsSection(
                     onMove = { onMoveDoc(doc.id) },
                     onEditTags = { onEditTags(doc.id) },
                     onRename = { onRenameDoc(doc.id) },
+                    onPrint = { onPrintDoc(doc.id) },
                     onSplit = if (doc.isPdf) ({ onSplit(doc.id) }) else null,
                     onCompare = if (doc.ocrText.isNotBlank()) ({ onCompare(doc.id) }) else null,
                     onTranslate = if (doc.ocrText.isNotBlank()) ({ onTranslate(doc.id) }) else null,
@@ -974,6 +981,7 @@ private fun LazyGridScope.DocsSection(
                         FavoriteButton(doc.favorite, { onToggleFavorite(doc.id) })
                         RowIconButton(Tag, "Edit tags", { onEditTags(doc.id) })
                         RowIconButton(Pen, "Rename", { onRenameDoc(doc.id) })
+                        RowIconButton(Printer, "Print", { onPrintDoc(doc.id) })
                         if (doc.isPdf) {
                             RowIconButton(Split, "Split pages out", { onSplit(doc.id) })
                         }
