@@ -26,7 +26,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.knucklescan.app.ui.components.rememberPhysicalRotation
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.viewinterop.AndroidView
@@ -188,7 +187,9 @@ fun ScanNav(modifier: Modifier = Modifier) {
     /** Book mode: capture a two-page spread split down the spine. Session-only. */
     var bookSpread by remember { mutableStateOf(false) }
     /** Physical-device rotation; icons counter-rotate, positions stay fixed. */
-    val contentRotation = rememberPhysicalRotation()
+    val deviceOrientation = rememberPhysicalRotation()
+    val contentRotation = deviceOrientation.rotation
+    val sidewaysHeld = deviceOrientation.sidewaysHeld
     val upright = kotlin.math.abs(contentRotation) < 1f
     var liveQuad by remember { mutableStateOf<Quad?>(null) }
     var frameAspect by remember { mutableStateOf<Float?>(null) }
@@ -197,6 +198,11 @@ fun ScanNav(modifier: Modifier = Modifier) {
     var guides by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
     var hasPermission by remember { mutableStateOf(false) }
+    // Sideways-held phones see the whole frame fitted instead of a
+    // center-crop strip, so detection stays mappable inside the lock.
+    LaunchedEffect(sidewaysHeld, hasPermission) {
+        if (hasPermission) camera.setFill(!sidewaysHeld)
+    }
     var croppingId by remember { mutableStateOf<Long?>(null) }
     var cropBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     var previewId by remember { mutableStateOf<Long?>(null) }
@@ -570,10 +576,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
 
     // Live detection overlay while the Scan tab is visible. The stabilizer
     // only lets a quad through after 3 steady frames, so flicker never draws.
-    // The orientation key restarts analysis on rotate: the normalized quad
-    // belongs to the old frame geometry until the next frame lands.
-    val displayOrientation = LocalConfiguration.current.orientation
-    LaunchedEffect(hasPermission, tab, displayOrientation) {
+    LaunchedEffect(hasPermission, tab) {
         liveQuad = null
         stabilizer.reset()
         if (!hasPermission || tab != Tab.Scan) return@LaunchedEffect
@@ -1320,6 +1323,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
                     bookSpread = bookSpread,
                     onBookSpreadChange = { bookSpread = it },
                     contentRotation = contentRotation,
+                    sidewaysHeld = sidewaysHeld,
                     onCapture = ::capture,
                     onNext = { tab = Tab.Pages },
                     onFlip = {
@@ -1342,7 +1346,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
                     },
                     cameraView = { viewModifier ->
                         AndroidView(
-                            factory = { camera.newPreview() },
+                            factory = { camera.newPreview(!sidewaysHeld) },
                             modifier = viewModifier,
                         )
                     },

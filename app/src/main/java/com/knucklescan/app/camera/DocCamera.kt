@@ -32,9 +32,26 @@ class DocCamera(context: Context) {
         )
     }
 
-    fun newPreview(): PreviewView = PreviewView(app).apply {
+    private var previewView: PreviewView? = null
+    private var fillPreview = true
+
+    fun newPreview(fill: Boolean = true): PreviewView = PreviewView(app).apply {
         controller = this@DocCamera.controller
-        scaleType = PreviewView.ScaleType.FILL_CENTER
+        fillPreview = fill
+        scaleType = scaleFor(fill)
+        previewView = this
+    }
+
+    /** Cover normally; fit the whole frame when the phone is held sideways. */
+    fun setFill(fill: Boolean) {
+        fillPreview = fill
+        previewView?.scaleType = scaleFor(fill)
+    }
+
+    private fun scaleFor(fill: Boolean) = if (fill) {
+        PreviewView.ScaleType.FILL_CENTER
+    } else {
+        PreviewView.ScaleType.FIT_CENTER
     }
 
     fun bind(owner: LifecycleOwner) {
