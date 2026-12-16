@@ -40,4 +40,10 @@ class PageStore(context: Context) {
         File(pagesDir, meta.fileName).delete()
         File(sourcesDir, meta.sourceName).delete()
     }
+
+    /** Deletes page/source files no batch entry references anymore. */
+    fun prune(keepPages: Set<String>, keepSources: Set<String>) {
+        pagesDir.listFiles()?.forEach { if (it.name !in keepPages) it.delete() }
+        sourcesDir.listFiles()?.forEach { if (it.name !in keepSources) it.delete() }
+    }
 }

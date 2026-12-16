@@ -101,12 +101,14 @@ import com.knucklescan.scanner.Point
 import com.knucklescan.scanner.Quad
 import com.knucklescan.scanner.createQuad
 import com.knucklescan.scanner.detectDocumentQuad
+import com.knucklescan.scanner.label
 import com.knucklescan.scanner.scaledTo
 import com.knucklescan.scanner.toDisplayNormalized
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.concurrent.Executors
 
@@ -450,6 +452,12 @@ fun ScanNav(modifier: Modifier = Modifier) {
         if (changed) refreshLibrary()
     }
 
+    // Set once the stored batch has loaded: the persist effect below must
+    // never write the initial empty batch over it (the two effects race on
+    // every cold start, which wiped scans on reopen).
+    var batchLoaded by remember { mutableStateOf(false) }
+    val persistMutex = remember { Mutex() }
+
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) {
             try {
@@ -457,7 +465,15 @@ fun ScanNav(modifier: Modifier = Modifier) {
             } catch (_: Exception) {
             }
         }
-        batch = BatchState(pages = batchStore.load())
+        val stored = batchStore.load()
+        batch = BatchState(pages = stored)
+        withContext(Dispatchers.IO) {
+            pageStore.prune(
+                stored.map { it.fileName }.toSet(),
+                stored.map { it.sourceName }.toSet(),
+            )
+        }
+        batchLoaded = true
     }
 
     // (Re)initializes OCR whenever the enabled language set changes.
@@ -499,8 +515,13 @@ fun ScanNav(modifier: Modifier = Modifier) {
     }
 
     // Persist the batch on every change so pages survive process death.
-    LaunchedEffect(batch.pages) {
-        batchStore.save(batch.pages)
+    // Gated on load (never persist the initial empty batch) and serialized
+    // so a cancelled-then-rerun effect cannot land writes out of order.
+    LaunchedEffect(batch.pages, batchLoaded) {
+        if (!batchLoaded) return@LaunchedEffect
+        persistMutex.withLock {
+            batchStore.save(batch.pages)
+        }
     }
 
     // Suggests a file name from the first page's OCR when exporting opens.
@@ -1334,7 +1355,10 @@ fun ScanNav(modifier: Modifier = Modifier) {
                                     "Saved to ${folders.first { it.id == targetFolder }.name}"
                             }
                             autoSendRemote(exported)
-                            batch = batch.clear()
+                            // The batch stays intact after export: pages are
+                            // only removed by explicit delete, slice, or the
+                            // Clear action, so scans survive export, close,
+                            // and update.
                             exporting = false
                             refreshLibrary()
                             tab = Tab.Library
@@ -1502,6 +1526,12 @@ fun ScanNav(modifier: Modifier = Modifier) {
                     },
                     onMove = { id, delta -> batch = batch.move(id, delta) },
                     onExport = { exporting = true },
+                    onClear = {
+                        batch.pages.forEach { meta ->
+                            scope.launch(Dispatchers.IO) { pageStore.delete(meta) }
+                        }
+                        batch = batch.clear()
+                    },
                     modifier = screenModifier,
                 )
                 Tab.Library -> LibraryScreen(

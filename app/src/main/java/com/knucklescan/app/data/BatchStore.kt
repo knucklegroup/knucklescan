@@ -33,7 +33,14 @@ class BatchStore(pages: PageStore) {
 
     suspend fun save(metas: List<PageMeta>) = withContext(Dispatchers.IO) {
         try {
-            file.writeText(json.encodeToString(ListSerializer(PageMeta.serializer()), metas))
+            // Atomic publish: a kill mid-write leaves the previous index
+            // intact instead of a truncated file that loads as empty.
+            val tmp = File(file.parentFile, "batch.json.tmp")
+            tmp.writeText(json.encodeToString(ListSerializer(PageMeta.serializer()), metas))
+            if (!tmp.renameTo(file)) {
+                file.delete()
+                tmp.renameTo(file)
+            }
         } catch (_: Exception) {
         }
     }

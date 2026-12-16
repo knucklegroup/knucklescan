@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.knucklescan.app.data.PageMeta
 import com.knucklescan.app.ui.components.EmptyState
+import com.knucklescan.app.ui.components.OutlineButton
 import com.knucklescan.app.ui.components.PrimaryButton
 import com.knucklescan.app.ui.components.SectionTitle
 import com.knucklescan.app.ui.icons.Delete
@@ -65,6 +66,7 @@ fun PagesScreen(
     onSlice: (Long) -> Unit,
     onMove: (Long, Int) -> Unit,
     onExport: () -> Unit,
+    onClear: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val gridState = rememberLazyGridState()
@@ -151,8 +153,13 @@ fun PagesScreen(
                     }
                 }
             }
-            Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-                PrimaryButton("Export", onExport, Modifier.fillMaxWidth())
+            Row(
+                Modifier.fillMaxWidth().padding(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlineButton("Clear", onClear)
+                PrimaryButton("Export", onExport, Modifier.weight(1f))
             }
         }
     }
