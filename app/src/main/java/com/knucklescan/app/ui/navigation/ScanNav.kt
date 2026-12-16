@@ -84,7 +84,9 @@ import com.knucklescan.app.ui.state.move
 import com.knucklescan.app.ui.state.remove
 import com.knucklescan.app.ui.state.update
 import com.knucklescan.scanner.ColorMode
+import com.knucklescan.scanner.DocType
 import com.knucklescan.scanner.ImageSize
+import com.knucklescan.scanner.defaultColorMode
 import com.knucklescan.scanner.Mode
 import com.knucklescan.app.ui.screens.highlightWidth
 import com.knucklescan.scanner.Point
@@ -177,6 +179,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
     var tab by remember { mutableStateOf(Tab.Scan) }
     var batch by remember { mutableStateOf(BatchState()) }
     var mode by remember { mutableStateOf(settingsStore.defaultColorMode) }
+    var docType by remember { mutableStateOf(settingsStore.defaultDocType) }
     var liveQuad by remember { mutableStateOf<Quad?>(null) }
     var frameAspect by remember { mutableStateOf<Float?>(null) }
     var capturing by remember { mutableStateOf(false) }
@@ -628,7 +631,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
                 if (bitmap == null) {
                     notice = "Import failed: unreadable image"
                 } else {
-                    val meta = flow.processCapture(bitmap, mode, System.currentTimeMillis())
+                    val meta = flow.processCapture(bitmap, mode, System.currentTimeMillis(), docType)
                     batch = batch.add(meta)
                     notice = "Page ${batch.count} saved — keep scanning"
                 }
@@ -928,7 +931,7 @@ fun ScanNav(modifier: Modifier = Modifier) {
             onPhoto = { bitmap ->
                 scope.launch {
                     try {
-                        val meta = flow.processCapture(bitmap, mode, System.currentTimeMillis())
+                        val meta = flow.processCapture(bitmap, mode, System.currentTimeMillis(), docType)
                         batch = batch.add(meta)
                         // Keep scanning like a batch scanner: stay on the
                         // viewfinder and let the count badge track progress.
@@ -1276,6 +1279,15 @@ fun ScanNav(modifier: Modifier = Modifier) {
                     hasPermission = hasPermission,
                     onPermissionChange = { hasPermission = it },
                     onModeChange = { mode = it },
+                    docType = docType,
+                    onDocTypeChange = {
+                        docType = it
+                        settingsStore.defaultDocType = it
+                        it.defaultColorMode()?.let { preset ->
+                            mode = preset
+                            settingsStore.defaultColorMode = preset
+                        }
+                    },
                     onCapture = ::capture,
                     onNext = { tab = Tab.Pages },
                     onFlip = {

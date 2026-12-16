@@ -8,6 +8,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,7 +45,9 @@ import com.knucklescan.app.ui.icons.Guides
 import com.knucklescan.app.ui.icons.Image
 import com.knucklescan.app.ui.icons.Next
 import com.knucklescan.scanner.ColorMode
+import com.knucklescan.scanner.DocType
 import com.knucklescan.scanner.Quad
+import com.knucklescan.scanner.label
 
 // Full-bleed camera: preview fills the screen, controls float over it.
 // Top corners hold close and next; the ring shutter floats above a bottom
@@ -73,6 +77,8 @@ fun ScannerScreen(
     hasPermission: Boolean,
     onPermissionChange: (Boolean) -> Unit,
     onModeChange: (ColorMode) -> Unit,
+    docType: DocType = DocType.DOCUMENT,
+    onDocTypeChange: (DocType) -> Unit = {},
     onCapture: () -> Unit,
     onNext: () -> Unit,
     onFlip: () -> Unit,
@@ -158,6 +164,21 @@ fun ScannerScreen(
         ) {
             val hasPages = pageCount > 0
             val pagesTint = Color.White
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+            ) {
+                DocType.entries.forEach { entry ->
+                    DocTypeChip(
+                        label = entry.label(),
+                        selected = docType == entry,
+                        onClick = { onDocTypeChange(entry) },
+                    )
+                }
+            }
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier.fillMaxWidth(),
@@ -209,6 +230,28 @@ fun ScannerScreen(
             }
         }
     }
+}
+
+/** Capture preset chip: white fill when active, outline on black otherwise. */
+@Composable
+private fun DocTypeChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Text(
+        text = label,
+        style = MaterialTheme.typography.labelMedium,
+        color = if (selected) Color.Black else Color.White,
+        modifier = Modifier
+            .background(
+                color = if (selected) Color.White else Color.Transparent,
+                shape = RoundedCornerShape(16.dp),
+            )
+            .border(
+                width = 1.dp,
+                color = if (selected) Color.White else Color(0xFF8A8A8A),
+                shape = RoundedCornerShape(16.dp),
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+    )
 }
 
 @Composable

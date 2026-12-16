@@ -8,8 +8,12 @@ import com.knucklescan.app.data.SettingsStore
 import com.knucklescan.app.data.denormalized
 import com.knucklescan.app.data.normalized
 import com.knucklescan.scanner.ColorMode
+import com.knucklescan.scanner.DocType
 import com.knucklescan.scanner.ImageSize
 import com.knucklescan.scanner.Mode
+import com.knucklescan.scanner.boostWhiteboardSaturation
+import com.knucklescan.scanner.cropToAspect
+import com.knucklescan.scanner.targetAspect
 import com.knucklescan.scanner.Quad
 import com.knucklescan.scanner.autoColorMode
 import com.knucklescan.scanner.decodeJpegOrPng
@@ -39,7 +43,12 @@ class ScanFlow(
     private val app = context.applicationContext
 
     /** Full processing for one shutter press. Returns persisted metadata. */
-    suspend fun processCapture(source: Bitmap, prefer: ColorMode?, id: Long): PageMeta =
+    suspend fun processCapture(
+        source: Bitmap,
+        prefer: ColorMode?,
+        id: Long,
+        docType: DocType = DocType.DOCUMENT,
+    ): PageMeta =
         withContext(Dispatchers.Default) {
             val rgba = Mat()
             Utils.bitmapToMat(source, rgba)
@@ -70,11 +79,12 @@ class ScanFlow(
                     ColorMode.COLOR
                 }
                 val color = prefer ?: auto
-                val page = if (quadPx != null) {
+                val extracted = if (quadPx != null) {
                     extractDocument(bgr, quadPx, 0, color, auto, maxPixels(color), null)
                 } else {
                     rotate(resizeForMaxPixels(bgr, maxPixels(color).toDouble()), 0)
                 }
+                val page = applyDocType(extracted, docType)
                 val encoded = try {
                     if (color == ColorMode.BLACK_AND_WHITE) encodePng(page) else encodeJpeg(page, 100)
                 } finally {
@@ -90,7 +100,10 @@ class ScanFlow(
                     val isPng = color == ColorMode.BLACK_AND_WHITE
                     val fileName = pages.savePage(id, encoded, isPng)
                     val sourceName = pages.saveSource(id, sourceJpeg)
-                    PageMeta(id, fileName, sourceName, colorName, autoName, 0, normalized, isPng)
+                    PageMeta(
+                        id, fileName, sourceName, colorName, autoName, 0, normalized, isPng,
+                        docType = docType.name,
+                    )
                 }
             } catch (e: Exception) {
                 android.util.Log.e("ScanFlow", "processCapture failed", e)
@@ -113,10 +126,11 @@ class ScanFlow(
                 val quadPx = quad.denormalized(src.width(), src.height())
                 val color = ColorMode.valueOf(meta.colorMode)
                 val auto = ColorMode.valueOf(meta.autoMode)
-                val page = extractDocument(
+                val extracted = extractDocument(
                     src, quadPx, meta.rotation, color, auto, maxPixels(color), null,
                     applyDeskew = meta.deskew,
                 )
+                val page = applyDocType(extracted, docTypeOf(meta))
                 val encoded = try {
                     if (color == ColorMode.BLACK_AND_WHITE) encodePng(page) else encodeJpeg(page, 100)
                 } finally {
@@ -137,6 +151,32 @@ class ScanFlow(
                 src.release()
             }
         }
+
+    /**
+     * Per-type finish after extraction: marker recovery for whiteboards and
+     * the fixed card frame for ID and business cards. Each step replaces the
+     * mat it consumes, so callers release only the result.
+     */
+    private fun applyDocType(extracted: Mat, docType: DocType): Mat {
+        var page = extracted
+        if (docType == DocType.WHITEBOARD && page.channels() >= 3) {
+            val boosted = boostWhiteboardSaturation(page)
+            page.release()
+            page = boosted
+        }
+        docType.targetAspect()?.let { aspect ->
+            val cropped = cropToAspect(page, aspect)
+            page.release()
+            page = cropped
+        }
+        return page
+    }
+
+    private fun docTypeOf(meta: PageMeta): DocType = try {
+        DocType.valueOf(meta.docType)
+    } catch (_: IllegalArgumentException) {
+        DocType.DOCUMENT
+    }
 
     private fun maxPixels(color: ColorMode): Long = when (color) {
         ColorMode.BLACK_AND_WHITE -> 8_000_000L

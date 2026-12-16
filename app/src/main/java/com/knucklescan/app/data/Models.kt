@@ -18,6 +18,8 @@ data class PageMeta(
     val quad: List<Double>? = null,
     val png: Boolean = false,
     val deskew: Boolean = true,
+    /** Capture preset at shutter time; reprocessing honors it for aspect and tint. */
+    val docType: String = "DOCUMENT",
 )
 
 /** Denormalized quad corners back into pixel space. */
