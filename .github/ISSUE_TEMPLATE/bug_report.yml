@@ -1,0 +1,84 @@
+name: Bug report
+description: Something in the app isn't working right
+title: "[bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. KnuckleScan is privacy-first and fully on-device:
+        please **do not attach personal scans or documents** — describe the
+        problem in words and share only redacted screenshots.
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: From the release tag, e.g. v1.1.0. Debug or release APK?
+      placeholder: "v1.1.0 (release, arm64)"
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device and Android version
+      description: e.g. Pixel 8, Android 15
+      placeholder: "Pixel 8, Android 15"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you saw, in one or two short sentences.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+      description: What should the app have done instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Numbered steps, starting from the Library or Scan tab.
+      placeholder: |
+        1. Go to Library
+        2. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Scan / camera
+        - Pages / editing
+        - Library / folders / search
+        - Export (PDF / JPEG)
+        - Annotations / signature
+        - Backup (WebDAV / S3)
+        - Other
+    validations:
+      required: true
+  - type: checkboxes
+    id: cloud
+    attributes:
+      label: Backup involved?
+      options:
+        - label: This bug involves the optional WebDAV/S3 backup (it is off by default)
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: If you can use adb, paste `adb logcat` lines for com.knucklescan (redact file names).
+      render: text
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy check
+      options:
+        - label: I attached no personal scans, credentials, or server URLs
+          required: true
