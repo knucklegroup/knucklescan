@@ -78,32 +78,39 @@ jobs:
               ''
             color_for() {
               case "$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')" in
-                feat) printf 'green' ;;
-                fix) printf 'red' ;;
-                docs) printf 'skyblue' ;;
+                feat) printf 'teal' ;;
+                fix) printf 'maroon' ;;
+                docs) printf 'purple' ;;
                 chore) printf 'lavender' ;;
-                *) printf 'teal' ;;
+                *) printf 'gray' ;;
               esac
             }
             fmt_entry() {
-              local h="$1" msg="$2" type='' scope='' rest='' out
-              local re='^([A-Za-z]+)(\(([^)]*)\))?:\ (.*)$'
-              if [[ "$msg" =~ $re ]]; then
-                type="${BASH_REMATCH[1]}"
-                scope="${BASH_REMATCH[3]}"
-                rest="${BASH_REMATCH[4]}"
+              local h="$1" msg="$2" type='' scope='' rest='' out head
+              if [[ "$msg" == *": "* ]]; then
+                head="${msg%%:*}"
+                rest="${msg#*: }"
+                if [[ "$head" == *"("*")"* ]]; then
+                  type="${head%%(*}"
+                  scope="${head#*(}"
+                  scope="${scope%)}"
+                else
+                  type="$head"
+                fi
               else
                 rest="$msg"
               fi
               out='- '
               if [ -n "$type" ]; then
-                out+="$(printf '$\color{%s}{\text{\textbf{%s}}}$' "$(color_for "$type")" "$type")"
+                out+="$(printf '$\\color{%s}{\\text{\\textbf{%s}}}' "$(color_for "$type")" "$type")"
                 if [ -n "$scope" ]; then
-                  out+="$(printf '$\color{pink}{\text{(%s)}}$' "$scope")"
+                  out+="$(printf '\\color{pink}{\\text{(%s)}}$' "$scope")"
+                else
+                  out+='$'
                 fi
                 out+=': '
               fi
-              printf '%s\n' "${out}${rest} (${h})"
+              printf '%s\\n' "${out}${rest}"
             }
             ADDED=''; FIXED=''; CHANGED=''; REMOVED=''
             while IFS= read -r line; do
