@@ -76,7 +76,21 @@ jobs:
               '' \
               '## What changed' \
               ''
-            git log --pretty=format:'- %s (%h)' "$RANGE"
+            ADDED=''; FIXED=''; CHANGED=''; REMOVED=''
+            while IFS= read -r line; do
+              h="${line%% *}"; msg="${line#* }"
+              case "$msg" in
+                chore:\ bump*) continue ;;
+                feat*|Feat*) ADDED="${ADDED}- ${msg} (${h})"$'\n' ;;
+                fix*|Fix*) FIXED="${FIXED}- ${msg} (${h})"$'\n' ;;
+                *remove*|*Remove*|*deprecat*|*Deprecat*|*!:*) REMOVED="${REMOVED}- ${msg} (${h})"$'\n' ;;
+                *) CHANGED="${CHANGED}- ${msg} (${h})"$'\n' ;;
+              esac
+            done < <(git log --pretty=format:'%h %s' "$RANGE")
+            [ -n "$ADDED" ] && { printf '%s\n' '### Added' ''; printf '%s' "$ADDED"; printf '\n'; }
+            [ -n "$FIXED" ] && { printf '%s\n' '### Fixed' ''; printf '%s' "$FIXED"; printf '\n'; }
+            [ -n "$CHANGED" ] && { printf '%s\n' '### Changed' ''; printf '%s' "$CHANGED"; printf '\n'; }
+            [ -n "$REMOVED" ] && { printf '%s\n' '### Removed' ''; printf '%s' "$REMOVED"; printf '\n'; }
             printf '%s\n' \
               '' \
               '' \
