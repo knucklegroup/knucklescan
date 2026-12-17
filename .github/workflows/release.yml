@@ -76,21 +76,50 @@ jobs:
               '' \
               '## What changed' \
               ''
+            color_for() {
+              case "$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')" in
+                feat) printf 'green' ;;
+                fix) printf 'red' ;;
+                docs) printf 'skyblue' ;;
+                chore) printf 'lavender' ;;
+                *) printf 'teal' ;;
+              esac
+            }
+            fmt_entry() {
+              local h="$1" msg="$2" type='' scope='' rest='' out
+              local re='^([A-Za-z]+)(\(([^)]*)\))?:\ (.*)$'
+              if [[ "$msg" =~ $re ]]; then
+                type="${BASH_REMATCH[1]}"
+                scope="${BASH_REMATCH[3]}"
+                rest="${BASH_REMATCH[4]}"
+              else
+                rest="$msg"
+              fi
+              out='- '
+              if [ -n "$type" ]; then
+                out+="$(printf '$\color{%s}{\text{\textbf{%s}}}$' "$(color_for "$type")" "$type")"
+                if [ -n "$scope" ]; then
+                  out+="$(printf '$\color{pink}{\text{(%s)}}$' "$scope")"
+                fi
+                out+=': '
+              fi
+              printf '%s\n' "${out}${rest} (${h})"
+            }
             ADDED=''; FIXED=''; CHANGED=''; REMOVED=''
             while IFS= read -r line; do
               h="${line%% *}"; msg="${line#* }"
               case "$msg" in
                 chore:\ bump*) continue ;;
-                feat*|Feat*) ADDED="${ADDED}+ ${msg} (${h})"$'\n' ;;
-                fix*|Fix*) FIXED="${FIXED}! ${msg} (${h})"$'\n' ;;
-                *remove*|*Remove*|*deprecat*|*Deprecat*|*!:*) REMOVED="${REMOVED}- ${msg} (${h})"$'\n' ;;
-                *) CHANGED="${CHANGED}# ${msg} (${h})"$'\n' ;;
+                feat*|Feat*) ADDED="${ADDED}$(fmt_entry "$h" "$msg")"$'\n' ;;
+                fix*|Fix*) FIXED="${FIXED}$(fmt_entry "$h" "$msg")"$'\n' ;;
+                *remove*|*Remove*|*deprecat*|*Deprecat*|*!:*) REMOVED="${REMOVED}$(fmt_entry "$h" "$msg")"$'\n' ;;
+                *) CHANGED="${CHANGED}$(fmt_entry "$h" "$msg")"$'\n' ;;
               esac
             done < <(git log --pretty=format:'%h %s' "$RANGE")
-            [ -n "$ADDED" ] && { printf '%s\n\n' '$\color{green}{\text{\textbf{Added}}}$'; printf '%s' "$ADDED" | sed 's/^[+!#-]/-/'; printf '\n'; }
-            [ -n "$FIXED" ] && { printf '%s\n\n' '$\color{orange}{\text{\textbf{Fixed}}}$'; printf '%s' "$FIXED" | sed 's/^[+!#-]/-/'; printf '\n'; }
-            [ -n "$CHANGED" ] && { printf '%s\n\n' '$\color{blue}{\text{\textbf{Changed}}}$'; printf '%s' "$CHANGED" | sed 's/^[+!#-]/-/'; printf '\n'; }
-            [ -n "$REMOVED" ] && { printf '%s\n\n' '$\color{red}{\text{\textbf{Removed}}}$'; printf '%s' "$REMOVED" | sed 's/^[+!#-]/-/'; printf '\n'; }
+            [ -n "$ADDED" ] && { printf '%s\n\n' '$\color{green}{\text{\textbf{Added}}}$'; printf '%s' "$ADDED"; printf '\n'; }
+            [ -n "$FIXED" ] && { printf '%s\n\n' '$\color{orange}{\text{\textbf{Fixed}}}$'; printf '%s' "$FIXED"; printf '\n'; }
+            [ -n "$CHANGED" ] && { printf '%s\n\n' '$\color{blue}{\text{\textbf{Changed}}}$'; printf '%s' "$CHANGED"; printf '\n'; }
+            [ -n "$REMOVED" ] && { printf '%s\n\n' '$\color{red}{\text{\textbf{Removed}}}$'; printf '%s' "$REMOVED"; printf '\n'; }
             printf '%s\n' \
               '' \
               '' \
