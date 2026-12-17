@@ -87,10 +87,10 @@ jobs:
                 *) CHANGED="${CHANGED}# ${msg} (${h})"$'\n' ;;
               esac
             done < <(git log --pretty=format:'%h %s' "$RANGE")
-            [ -n "$ADDED" ] && { printf '%s\n\n' '$$\color{green}Added$$'; printf '%s' "$ADDED" | sed 's/^[+!#-]/-/'; printf '\n'; }
-            [ -n "$FIXED" ] && { printf '%s\n\n' '$$\color{orange}Fixed$$'; printf '%s' "$FIXED" | sed 's/^[+!#-]/-/'; printf '\n'; }
-            [ -n "$CHANGED" ] && { printf '%s\n\n' '$$\color{gray}Changed$$'; printf '%s' "$CHANGED" | sed 's/^[+!#-]/-/'; printf '\n'; }
-            [ -n "$REMOVED" ] && { printf '%s\n\n' '$$\color{red}Removed$$'; printf '%s' "$REMOVED" | sed 's/^[+!#-]/-/'; printf '\n'; }
+            [ -n "$ADDED" ] && { printf '%s\n\n' '$\color{green}{\text{\textbf{Added}}}$'; printf '%s' "$ADDED" | sed 's/^[+!#-]/-/'; printf '\n'; }
+            [ -n "$FIXED" ] && { printf '%s\n\n' '$\color{orange}{\text{\textbf{Fixed}}}$'; printf '%s' "$FIXED" | sed 's/^[+!#-]/-/'; printf '\n'; }
+            [ -n "$CHANGED" ] && { printf '%s\n\n' '$\color{blue}{\text{\textbf{Changed}}}$'; printf '%s' "$CHANGED" | sed 's/^[+!#-]/-/'; printf '\n'; }
+            [ -n "$REMOVED" ] && { printf '%s\n\n' '$\color{red}{\text{\textbf{Removed}}}$'; printf '%s' "$REMOVED" | sed 's/^[+!#-]/-/'; printf '\n'; }
             printf '%s\n' \
               '' \
               '' \
