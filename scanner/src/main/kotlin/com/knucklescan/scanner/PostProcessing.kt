@@ -90,9 +90,18 @@ fun enhanceLightTextImage(bgr: Mat): Mat {
     gray.release()
     bg.release()
     Core.add(flat, Scalar(128.0), flat)
-    val (pLow, pHigh) = percentiles(flat, 0.01, 0.99)
+    // Paper level, immune to the bright halo the blur leaves around content:
+    // the median of the brighter half sits on the paper even when edge
+    // pixels outnumber the text. The dark tail stays a plain p1, since both
+    // ink and its inner halo belong at black.
+    val mid = percentile(flat, 0.5)
+    val brightMask = Mat()
+    Core.compare(flat, Scalar(mid), brightMask, Core.CMP_GE)
+    val bgLevel = percentile(flat, 0.5, brightMask)
+    brightMask.release()
+    val (pLow, _) = percentiles(flat, 0.01, 0.99)
     Core.subtract(flat, Scalar(pLow), flat)
-    Core.multiply(flat, Scalar(255.0 / (pHigh - pLow + 1e-6)), flat)
+    Core.multiply(flat, Scalar(255.0 / (bgLevel - pLow + 1e-6)), flat)
     Core.min(flat, Scalar(255.0), flat)
     Core.max(flat, Scalar(0.0), flat)
     // Mild unsharp lift for thin strokes.
@@ -161,7 +170,13 @@ private fun divideByBackground(bgr: Mat, divisor: Int): Mat {
     return out
 }
 
-/** Per-channel p1/p99 stretch to full range on an 8-bit BGR image. */
+/**
+ * Shared p1/p99 stretch to full range on an 8-bit BGR image. One map for all
+ * channels: per-channel percentiles let a large ink region set one channel's
+ * floor and crush the hue, while a common map keeps channel ratios (and the
+ * ink color) intact. The range spans the union of the channels so paper still
+ * lands at white.
+ */
 private fun stretchChannelsP1P99(bgr: Mat): Mat {
     val channels = ArrayList<Mat>(3)
     val src = Mat()
@@ -172,11 +187,16 @@ private fun stretchChannelsP1P99(bgr: Mat): Mat {
     }
     Core.split(src, channels)
     src.release()
-    val stretched = channels.map { ch ->
+    val floats = channels.map { ch ->
         val f = Mat()
         ch.convertTo(f, CvType.CV_32F)
         ch.release()
-        val (pLow, pHigh) = percentiles(f, 0.01, 0.99)
+        f
+    }
+    val ranges = floats.map { percentiles(it, 0.01, 0.99) }
+    val pLow = ranges.minOf { it.first }
+    val pHigh = ranges.maxOf { it.second }
+    val stretched = floats.map { f ->
         Core.subtract(f, Scalar(pLow), f)
         Core.multiply(f, Scalar(255.0 / (pHigh - pLow + 1e-6)), f)
         Core.min(f, Scalar(255.0), f)
