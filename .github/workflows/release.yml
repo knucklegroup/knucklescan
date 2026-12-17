@@ -87,10 +87,10 @@ jobs:
                 *) CHANGED="${CHANGED}# ${msg} (${h})"$'\n' ;;
               esac
             done < <(git log --pretty=format:'%h %s' "$RANGE")
-            [ -n "$ADDED" ] && { printf '%s\n' '### Added' '' '```diff' ; printf '%s' "$ADDED"; printf '%s\n' '```' ''; }
-            [ -n "$FIXED" ] && { printf '%s\n' '### Fixed' '' '```diff' ; printf '%s' "$FIXED"; printf '%s\n' '```' ''; }
-            [ -n "$CHANGED" ] && { printf '%s\n' '### Changed' '' '```diff' ; printf '%s' "$CHANGED"; printf '%s\n' '```' ''; }
-            [ -n "$REMOVED" ] && { printf '%s\n' '### Removed' '' '```diff' ; printf '%s' "$REMOVED"; printf '%s\n' '```' ''; }
+            [ -n "$ADDED" ] && { N=$(printf '%s' "$ADDED" | grep -c .); printf '%s\n' '```diff' "+ Added (${N})" '```' ''; printf '%s' "$ADDED" | sed 's/^[+!#-]/-/'; printf '\n'; }
+            [ -n "$FIXED" ] && { N=$(printf '%s' "$FIXED" | grep -c .); printf '%s\n' '```diff' "! Fixed (${N})" '```' ''; printf '%s' "$FIXED" | sed 's/^[+!#-]/-/'; printf '\n'; }
+            [ -n "$CHANGED" ] && { N=$(printf '%s' "$CHANGED" | grep -c .); printf '%s\n' '```diff' "# Changed (${N})" '```' ''; printf '%s' "$CHANGED" | sed 's/^[+!#-]/-/'; printf '\n'; }
+            [ -n "$REMOVED" ] && { N=$(printf '%s' "$REMOVED" | grep -c .); printf '%s\n' '```diff' "- Removed (${N})" '```' ''; printf '%s' "$REMOVED" | sed 's/^[+!#-]/-/'; printf '\n'; }
             printf '%s\n' \
               '' \
               '' \
